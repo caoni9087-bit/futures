@@ -172,6 +172,44 @@ python scripts/step1_macro.py > output/$(date +%Y%m%d)_review/step1_data.json
 | 产业链 | 上下游品种 | 联动性、传导方向 |
 | 替代品 | 竞争/替代品种 | 比价关系、套利空间 |
 | A股关联 | 相关股票走势 | 龙头股、板块ETF共振 |
+| Polymarket | 预测市场数据 | 多空观点分布、押注趋势 |
+
+### Polymarket 情绪分析
+
+**目的**: 查询Polymarket上相关预测市场，获取交易者观点分布
+
+**搜索关键词映射**:
+
+```text
+品种 → 搜索关键词
+沪镍 (NI) → "nickel price", "EV battery metals"
+黄金 (AU) → "gold price", "gold $3000"
+原油 (SC) → "oil price", "crude oil", "WTI"
+铜 (CU) → "copper price", "copper demand"
+大豆 (A) → "soybean", "agriculture commodities"
+```
+
+**分析要点**:
+
+| 指标 | 说明 |
+|------|------|
+| Yes/No 分布 | 多空观点占比 |
+| 成交量 | 市场关注度 |
+| 价格变化 | 观点趋势变化 |
+| 大户押注 | 头部交易者方向 |
+
+**输出示例**:
+
+```json
+{
+  "market_title": "Will gold reach $3000 by end of 2026?",
+  "yes_price": 0.72,
+  "no_price": 0.28,
+  "volume": "$1.2M",
+  "sentiment": "看多",
+  "top_traders_bias": "多头主导"
+}
+```
 
 **A股关联分析示例**:
 
@@ -358,6 +396,7 @@ futures/
 │   ├── step3e_wyckoff.py    # 威科夫技术分析
 │   ├── step3_merge.py       # 品种筛选合并
 │   ├── step4_analysis.py    # 品种分析
+│   ├── step4_polymarket.py  # Polymarket情绪
 │   ├── step5_position.py    # 持仓复盘
 │   └── step6_plan.py        # 交易计划
 └── output/
