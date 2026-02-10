@@ -481,122 +481,61 @@ python scripts/step3e_wyckoff.py --all --limit 10 -o output/$(date +%Y%m%d)_revi
 
 ---
 
-## Step 4: 具体品种分析
+## Step 4: 具体品种分析 (Loop Workflow)
 
-**目标**: 由 Agent 对 Step 3 筛选的高权重品种进行深度分析
+**目标**: 对 Step 3 筛选出的高/中优先级品种进行逐一深度分析。
 
-**分析维度**:
+**核心脚本**: `scripts/step4_main.py` (主控循环)
 
-| 维度 | 数据来源 | 评分项 |
-|------|----------|--------|
-| 新闻面 | 近期相关新闻 | 利多/利空倾向 |
-| 技术面 | 近1月K线数据 | 趋势、动能、位置 |
-| 期权面 | PCR/IV/Greeks | 市场预期与情绪 |
-| 资金面 | 持仓排名变化 | 主力动向 |
-| 板块关联 | 所属板块表现 | 板块共振/分化 |
-| 产业链 | 上下游品种 | 联动性、传导方向 |
-| 替代品 | 竞争/替代品种 | 比价关系、套利空间 |
-| A股关联 | 相关股票走势 | 龙头股、板块ETF共振 |
-| Polymarket | 预测市场数据 | 多空观点分布、押注趋势 |
+**工作流**: 为每个目标品种执行以下子步骤 (Sub-steps):
 
-### Polymarket 情绪分析
+### 4a. 专项新闻分析
 
-**目的**: 查询Polymarket上相关预测市场，获取交易者观点分布
+- **脚本**: `scripts/step4a_news.py`
+- **功能**: 针对特定品种名称/代码搜索近期专项新闻。
+- **输出**: `output/.../step4/{CODE}/news.json`
 
-**搜索关键词映射**:
+### 4b. 专项技术分析
 
-```text
-品种 → 搜索关键词
-沪镍 (NI) → "nickel price", "EV battery metals"
-黄金 (AU) → "gold price", "gold $3000"
-原油 (SC) → "oil price", "crude oil", "WTI"
-铜 (CU) → "copper price", "copper demand"
-大豆 (A) → "soybean", "agriculture commodities"
-```
+- **脚本**: `scripts/step4b_tech.py`
+- **功能**: 生成该品种的详细技术指标 (阻力/支撑/形态)。
+- **输出**: `output/.../step4/{CODE}/tech.json`
 
-**分析要点**:
+### 4c. 专项期权分析
 
-| 指标 | 说明 |
-|------|------|
-| Yes/No 分布 | 多空观点占比 |
-| 成交量 | 市场关注度 |
-| 价格变化 | 观点趋势变化 |
-| 大户押注 | 头部交易者方向 |
+- **脚本**: `scripts/step4c_option.py`
+- **功能**: 分析该品种的期权链 (波动率微笑/最大痛点/Greeks)。
+- **输出**: `output/.../step4/{CODE}/option.json`
 
-**输出示例**:
+### 4d. Polymarket 预测分析
 
-```json
-{
-  "market_title": "Will gold reach $3000 by end of 2026?",
-  "yes_price": 0.72,
-  "no_price": 0.28,
-  "volume": "$1.2M",
-  "sentiment": "看多",
-  "top_traders_bias": "多头主导"
-}
-```
+- **脚本**: `scripts/step4d_polymarket.py`
+- **功能**: 搜索关联的预测市场数据。
+- **输出**: `output/.../step4/{CODE}/poly.json`
 
-**A股关联分析示例**:
+### 4e. 产业链与板块共振分析
 
-```text
-品种: 沪镍 (NI)
+- **脚本**: `scripts/step4f_chain.py`
+- **功能**:
+  1. **板块共振**: 检查品种与其所属板块指数的涨跌一致性。
+  2. **产业链联动**: 分析上游/下游/替代品的比价与趋势。
+- **输出**: `output/.../step4/{CODE}/chain.json`
 
-关联A股:
-  - 华友钴业 (603799) → 镍钴龙头
-  - 格林美 (002340) → 电池回收
-  - 盛屯矿业 (600711) → 镍矿资源
+### 4f. 单品种报告生成 (Agent模式)
 
-关联ETF:
-  - 有色金属ETF (512400)
-  - 新能源ETF (516160)
+- **脚本**: `scripts/step4e_generate.py`
+- **功能**: 汇总各维度数据 (含News, Tech, Option, Poly, Chain) 并生成 `prompt.md`。
+- **Agent动作**:
+  1. Agent 读取 `output/.../step4/{CODE}/prompt.md`。
+  2. Agent 分析数据并编写 `output/.../step4/{CODE}/report.md`。
+- **输出**: `prompt.md` (脚本生成) -> `report.md` (Agent生成)
 
-分析要点:
-  - 股期联动: 股票先行 or 期货领先
-  - 资金共振: 北向资金流入 + 期货多头增仓
-```
+---
 
-**产业链与替代品分析示例**:
+**最终汇总**:
 
-```
-品种: 豆油 (Y)
-
-所属板块: 油脂链
-
-上游品种:
-  - 大豆 (A) → 压榨原料
-  - 豆粕 (M) → 压榨副产品
-
-下游关联:
-  - 棕榈油 (P) → 直接替代品
-  - 菜油 (OI) → 替代竞争
-
-比价关系:
-  - 豆棕价差: 判断替代需求
-  - 豆菜价差: 区域消费偏好
-```
-
-**评分模板**:
-
-```
-品种: XXX
-综合评分: X/10
-
-├── 新闻评分: X/10
-├── 技术评分: X/10
-├── 期权评分: X/10
-├── 资金评分: X/10
-├── 板块共振: X/10
-├── 产业链联动: X/10
-└── 替代品比价: X/10
-
-板块: XXX板块 (今日+X.X%)
-上游: XXX (表现: +/-X%)
-下游/替代: XXX, XXX (比价趋势: 扩大/收窄)
-
-结论: 是否值得介入
-```
-
-**输出**: `step4_analysis_result.md`
+- 脚本: `step4_main.py` 在循环结束后汇总所有单品种报告。
+- 输出: `step_result/step4_summary.md`
 
 ---
 
@@ -723,6 +662,7 @@ futures/
 │   ├── step3e_wyckoff.py    # 威科夫技术分析
 │   ├── step3_merge.py       # 品种筛选合并
 │   ├── step4_analysis.py    # 品种分析
+│   ├── step4f_chain.py      # 产业链分析
 │   ├── step4_polymarket.py  # Polymarket情绪
 │   ├── step5_position.py    # 持仓复盘
 │   └── step6_plan.py        # 交易计划

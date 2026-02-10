@@ -1,0 +1,22 @@
+[
+  {
+    "code": "AO2503",
+    "name": "氧化铝2503",
+    "direction": "long",
+    "cost": 3200,
+    "volume": 2,
+    "stop_loss": 3100,
+    "take_profit": 3400,
+    "strategy": "趋势跟随"
+  },
+  {
+    "code": "m2505",
+    "name": "豆粕2505",
+    "direction": "short",
+    "cost": 3150,
+    "volume": 5,
+    "stop_loss": 3200,
+    "take_profit": 3000,
+    "strategy": "基本面空头"
+  }
+]
