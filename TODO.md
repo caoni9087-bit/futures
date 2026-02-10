@@ -12,3 +12,5 @@
 9. 后面要对每个品种分析，建立评估分数
 9，要模拟炒股
 10. 创建一个使用mdx的web服务，按日期组织，后面就可以让gemini chrome来分析
+
+11. 上海期货交易所 <https://www.sse.com.cn/assortment/stock/list/share/> 深圳交易所 <https://www.szse.cn/market/product/stock/list/index.html>

@@ -27,138 +27,463 @@ Step 6: 交易计划 (含操作条件与排除条件)
 ```bash
 cd /Users/daniel/Desktop/futures
 source venv/bin/activate
-mkdir -p output/$(date +%Y%m%d)_review
+mkdir -p output/$(date +%Y%m%d)_review/step_result
 ```
 
 ---
 
-## Step 0: 宏观新闻与数据
+## 输出目录结构
 
-**目标**: 获取国际宏观数据和重大新闻
+每日复盘的输出按以下结构组织：
 
-**数据内容**:
-
-- 美元指数 (DXY)
-- COMEX 黄金、白银
-- WTI/布伦特原油
-- LME 铜、镍等外盘金属
-- 美国国债收益率
-- VIX 恐慌指数
-
-**新闻关注**:
-
-- 美联储/央行政策
-- 地缘政治事件
-- 重要经济数据 (CPI, PMI, 就业)
-
-**输出**:
-
-- `step0_data.json`
-- `step0_macro_news_result.md`
+```text
+output/YYYYMMDD_review/
+├── step_result/              # 各步骤最终Markdown报告
+│   ├── step0_result.md       # 全球宏观分析
+│   ├── step1_result.md       # 市场总览
+│   ├── step2_result.md       # 板块分析
+│   ├── step3_result.md       # 品种筛选合并
+│   ├── step3e_result.md      # 威科夫分析
+│   ├── step4_result.md       # 品种分析
+│   ├── step5_result.md       # 持仓复盘
+│   └── step6_result.md       # 交易计划
+├── step0_data.json           # 原始数据文件
+├── step1_data.json
+├── step3e_data.json
+├── step3e_CU_wyckoff.png     # 威科夫图表
+├── step3e_CU_report.md       # 威科夫详细报告
+└── ...
+```
 
 ---
 
-## Step 1: 市场总览
+## Step 0: 全球宏观数据 ✅
+
+**目标**: 获取国际宏观数据，由 Agent 进行深度分析，输出对国内期货影响的判断
+
+**脚本**: `scripts/step0_global.py`
+
+```bash
+python scripts/step0_global.py -o output/$(date +%Y%m%d)_review
+```
+
+### 数据来源 (yfinance)
+
+| 类别 | 指标 | 代码 | 影响 |
+|------|------|------|------|
+| 宏观 | 美元指数 | DX-Y.NYB | 美元强→商品弱 |
+| 宏观 | 恐慌指数 | ^VIX | 市场情绪 |
+| 宏观 | 美国10年期国债 | ^TNX | 资金成本 |
+| 宏观 | 标普500 | ^GSPC | 风险偏好 |
+| 汇率 | 美元/人民币 | CNY=X | 汇率 |
+| 贵金属 | COMEX黄金 | GC=F | 避险资产 |
+| 贵金属 | COMEX白银 | SI=F | 贵金属 |
+| 能源 | WTI原油 | CL=F | 能源成本 |
+| 能源 | 布伦特原油 | BZ=F | 国际油价 |
+| 能源 | 天然气 | NG=F | 能源/化工 |
+| 有色 | COMEX铜 | HG=F | 工业需求 |
+| 有色 | 铜矿ETF | COPX | 铜产业链 |
+| 中国 | A50 ETF | 2823.HK | A股预期 |
+| 中国 | 中国大盘ETF | FXI | 中国资产 |
+| 中国 | 中概科技ETF | KWEB | 中概股 |
+
+### 工作流程
+
+1. **数据获取**: 脚本从 yfinance/AkShare 获取数据，缓存到 SQLite。
+2. **生成提示词**: 脚本为每个指数生成 `index-{KEY}.temp.md` 分析文件。
+3. **Agent分析**: **Agent (IDE)** 读取这些提示词文件，结合自身知识进行综合分析。
+4. **结果写入**: Agent 将分析结果直接填入 `step_result/step0_result.md` 的占位符区域 (`<!-- AGENT_ANALYSIS -->`)。
+
+### 输出文件
+
+```text
+output/YYYYMMDD_review/
+├── step_result/
+│   └── step0_result.md        # 综合分析结果（由 Agent 填写）
+├── index-DXY.temp.md          # 美元指数数据
+├── index-VIX.temp.md          # 恐慌指数数据
+├── index-GOLD.temp.md         # 黄金分析数据
+├── index-WTI.temp.md          # 原油分析数据
+└── ... (共15个指数)
+```
+
+> **说明**: 此步骤已实现完全的 Agent 驱动工作流，无需外部 LLM API 配置。
+
+### 遇到的问题与解决方案
+
+| 问题 | 原因 | 解决方案 |
+|------|------|----------|
+| akshare获取LME金属数据失败 | 接口不稳定/需要特殊依赖 | 切换到yfinance的COMEX铜(HG=F)和铜矿ETF(COPX) |
+| A50期货数据无法获取 | 新华富时A50非公开接口 | 使用港股A50 ETF(2823.HK)、FXI、KWEB替代 |
+| 数据缓存频繁请求 | 每次运行都重新获取 | 实现SQLite本地缓存，仅获取增量数据 |
+
+### 分析框架
+
+每个指数分析需回答:
+
+1. **技术面**: 趋势、支撑阻力、形态
+2. **当前状态**: 阶段、超买超卖
+3. **影响判断**: 对哪些国内品种有影响，方向和程度
+4. **关键结论**: 1-2句话多空判断
+
+---
+
+## Step 1: 市场总览 ✅
+
+**目标**: 获取国内期货市场整体涨跌统计、板块排行、趋势品种，由 Agent 进行综合分析
 
 **脚本**: `scripts/step1_macro.py`
 
 ```bash
-python scripts/step1_macro.py > output/$(date +%Y%m%d)_review/step1_data.json
+python scripts/step1_macro.py -o output/$(date +%Y%m%d)_review
 ```
 
-**数据内容**:
+### 数据来源
 
-- 市场涨跌统计
-- 涨跌幅/板块排行
-- 五连阳阴、跳空、多空增仓
+- 本地API: `http://127.0.0.1:8000/polls/preview`
 
-**输出**: `step1_market_result.md`
+### 数据内容
+
+| 数据项 | 说明 |
+|--------|------|
+| 涨跌统计 | 上涨/下跌/平盘数量 |
+| 涨跌榜 | 涨幅前5/跌幅前5 |
+| 板块排行 | 涨幅前3/跌幅前3板块 |
+| 趋势延续 | 连涨/连跌品种 |
+| 资金流向 | 多头增仓/空头增仓 |
+| 波动异常 | 高波动品种 |
+
+### 输出文件
+
+```text
+output/YYYYMMDD_review/
+├── step1_market_result.md     # 市场总览分析结果
+├── step1_market.temp.md       # LLM分析提示词
+└── step1_data.json            # 原始API数据
+```
+
+### 遇到的问题与解决方案
+
+| 问题 | 原因 | 解决方案 |
+|------|------|----------|
+| API请求超时 | `/polls/preview`计算密集 | 将timeout从10s增加到60s |
+| 数据字段不一致 | API返回结构变化 | 添加字段兼容处理，使用`.get()`安全访问 |
+
+### 分析框架
+
+Agent 分析需回答:
+
+1. **市场情绪判断**: 涨跌比、情绪倾向
+2. **板块强弱排名**: 强势/弱势板块
+3. **重点关注品种**: 涨跌幅领先者
+4. **风险提示**: 需回避的品种
+5. **操作建议**: 具体交易方向
 
 ---
 
-## Step 2: 板块轮动分析
+## Step 2: 板块轮动分析 ✅
+
+**目标**: 分析板块资金流向和轮动规律，由 Agent 预判下一热点
 
 **脚本**: `scripts/step2_sector.py`
 
-**输出**: `step2_sector_result.md`
+```bash
+python scripts/step2_sector.py -o output/$(date +%Y%m%d)_review
+```
+
+### 数据来源
+
+- 复用Step1的 `/polls/preview` 数据中的板块信息
+- 备选: `/polls/api/trade/category` 获取完整板块分类
+
+### 输出文件
+
+```text
+output/YYYYMMDD_review/
+├── step2_sector_result.md     # 板块轮动分析结果
+├── step2_sector.temp.md       # LLM分析提示词
+└── step2_data.json            # 原始数据
+```
+
+### 遇到的问题与解决方案
+
+| 问题 | 原因 | 解决方案 |
+|------|------|----------|
+| 板块API单独请求超时 | 与preview端点同样计算密集 | 复用Step1已获取的板块数据，避免重复请求 |
+| 板块数据为空 | API返回结构中字段名不同 | 检查`categoryUpTop3`/`categoryDownTop3`字段 |
+
+### 分析框架
+
+Agent 分析需回答:
+
+1. **资金流向判断**: 流入/流出板块
+2. **板块轮动规律**: 当前轮动阶段
+3. **板块强弱分析**: 强弱等级+操作建议
+4. **下一潜力板块预测**: 基于轮动规律
+5. **具体操作建议**: 2-3个板块层面策略
 
 ---
 
 ## Step 3: 品种精选 (并行筛选)
 
-### Step 3a: 宏观新闻筛选
+### Step 3a: 宏观新闻筛选 ✅
 
-- 根据宏观新闻影响筛选相关品种
-- 如: 美元走弱 → 关注贵金属
-- 输出: `step3a_news_picks.json`
+**目标**: 从新闻资讯中提取期货品种影响判断，由 Agent 进行解读
 
-### Step 3b: 技术面筛选
+**脚本**: `scripts/step3a_news.py`
 
-- 趋势突破、支撑阻力、量价配合
-- 五连阳阴、创新高新低
-- 输出: `step3b_tech_picks.json`
+```bash
+python scripts/step3a_news.py -o output/$(date +%Y%m%d)_review
+```
 
-### Step 3c: 期权数据筛选
+#### 数据来源 (优先级顺序)
 
-- PCR 异常、IV 极值
-- 大单异动、持仓分布变化
-- 输出: `step3c_option_picks.json`
+1. **Gmail (Google Alerts)** - 优先
+   - 需要配置: `scripts/gmail_token.json`
+   - 查询: `from:googlealerts-noreply@google.com`
+   - 解析HTML提取新闻标题和链接
 
-### Step 3d: 社交媒体筛选
+2. **本地API** - 备选
+   - 接口: `http://127.0.0.1:8000/ml/list`
+   - 返回字段: `summary`, `date`, `goods`, `direction`
 
-- 关注账号提及的品种/板块
-- 微博: 期货大V、分析师、机构账号
-- Twitter/X: 国际分析师、行业专家
-- 情绪分析: 看多/看空倾向
-- 输出: `step3d_social_picks.json`
+#### 输出文件
+
+```text
+output/YYYYMMDD_review/
+├── step3a_news_result.md      # 新闻分析结果
+├── step3a_news.temp.md        # LLM分析提示词
+└── step3a_data.json           # 原始新闻数据
+```
+
+#### 遇到的问题与解决方案
+
+| 问题 | 原因 | 解决方案 |
+|------|------|----------|
+| Gmail认证失败 | 未配置token.json | 添加setup_gmail_auth.py或复用gmail-reader skill的token |
+| API返回空标题 | 字段名是`summary`不是`title` | 修正字段映射，使用`summary[:50]`作为标题 |
+| HTML解析困难 | Google Alerts邮件结构复杂 | 使用正则匹配`<a href>`标签提取链接和标题 |
+
+#### 分析框架
+
+Agent 分析需回答:
+
+1. **新闻分类与重要性**: 🔴重大/🟡中等/🟢轻微
+2. **品种影响分析**: 品种+方向+逻辑
+3. **新闻驱动的交易机会**: 2-3个建议
+4. **风险提示**: 需回避的品种
+
+---
+
+### Step 3b: 技术面筛选 ✅
+
+**目标**: 多维度技术分析，由 Agent 筛选技术形态突出的品种
+
+**脚本**: `scripts/step3b_tech.py` → `util/tech_analysis.py`
+
+```bash
+python scripts/step3b_tech.py -o output/$(date +%Y%m%d)_review
+```
+
+#### 数据流程
+
+```mermaid
+graph LR
+    A[/polls/good/list] --> B[获取86个主力合约号]
+    B --> C[/polls/detail/CODE/MAIN_NO]
+    C --> D[获取OHLCV数据]
+    D --> E[计算技术指标]
+    E --> F[生成信号评分]
+```
+
+#### API接口
+
+| 接口 | 描述 | 返回字段 |
+|------|------|----------|
+| `/polls/good/list` | 获取所有主力合约 | `code`, `name`, `main_no` |
+| `/polls/detail/{code}/{main_no}` | 获取合约OHLCV | `open_price`, `highest_price`, `lowest_price`, `close_price`, `deal_vol` |
+
+#### 技术指标
+
+| 类型 | 指标 | 计算方式 |
+|------|------|----------|
+| 趋势 | MA5, MA10, MA20 | 简单移动平均 |
+| 趋势 | EMA12, EMA26 | 指数移动平均 |
+| 动量 | MACD | EMA12 - EMA26, Signal=EMA9 |
+| 动量 | RSI (14) | 相对强弱指数 |
+| 动量 | KDJ | K/D/J随机指标 |
+| 波动 | Bollinger Bands | 20日MA±2σ |
+| 波动 | ATR (14) | 真实波幅 |
+
+#### 信号评分规则
+
+| 信号 | 多头分数 | 空头分数 |
+|------|----------|----------|
+| 趋势 (MA对齐) | +30 | -30 |
+| MACD 金叉/死叉 | +20 | -20 |
+| KDJ 低位/高位交叉 | +20 | -20 |
+| RSI 超卖/超买 | +15 | -15 |
+| 创20日新高/低 | +15 | -15 |
+| 放量确认 | +10 | -10 |
+
+**信号判定**: 得分≥30强烈看多, ≥15看多, ≤-15看空, ≤-30强烈看空
+
+#### 输出文件
+
+```text
+output/YYYYMMDD_review/
+├── step3b_tech_result.md    # 技术分析报告
+└── step3b_data.json         # 完整分析数据
+```
+
+#### 遇到的问题与解决方案
+
+| 问题 | 原因 | 解决方案 |
+|------|------|----------|
+| API参数错误 | `/detail/{code}/{days}`不对 | 正确API是`/detail/{code}/{main_no}` |
+| 字段名不匹配 | API返回`open_price`等 | 修正column_map映射 |
+| 数据不足 | 部分品种历史短 | 过滤`len(df) >= 5`的品种 |
+
+---
+
+### Step 3c: 期权数据筛选 ✅
+
+**目标**: 通过期权数据筛选高波动/低波动品种，由 Agent 识别市场情绪极端值
+
+**脚本**: `scripts/step3c_option.py` → `util/options_api_config.py`
+
+```bash
+python scripts/step3c_option.py -o output/$(date +%Y%m%d)_review
+```
+
+#### 数据来源
+
+使用东方财富期权API获取各交易所期权数据：
+
+| 交易所 | API代码 | 品种数量 |
+|--------|---------|----------|
+| 上期所 (SHFE) | 151 | 17个 |
+| 大商所 (DCE) | 140 | 19个 |
+| 郑商所 (CZCE) | 141 | 20个 |
+| 上期能源 (INE) | 163 | 1个 |
+| 广期所 (GFEX) | 226 | 5个 |
+
+#### 信号规则
+
+| 指标 | 条件 | 信号 | 策略建议 |
+|------|------|------|----------|
+| IV | > 50% | 高波动 | 卖权策略优势 |
+| IV | < 20% | 低波动 | 买权性价比高 |
+| PCR | > 1.5 | 极度看空 | 可能反弹 |
+| PCR | < 0.5 | 极度看多 | 注意回调 |
+
+#### 输出文件
+
+```text
+output/YYYYMMDD_review/
+├── step3c_option_result.md  # 期权分析报告
+└── step3c_data.json         # 完整数据
+```
+
+---
+
+### Step 3d: 社交媒体筛选 (Twitter/Blog)
+
+**目标**: 抓取并分析Twitter推文/博客内容，通过Agent提取市场情绪和关键观点。
+
+**脚本**: `scripts/step3d_social.py`
+
+**调用逻辑**:
+
+1. Twitter: 调用 `node .../scrape-twitter-list.js --since today` -> 复制 `twitter-{Date}` 到 `twitter_data/`
+2. Weibo: 调用 `node .../scrape-weibo-list.js --since today` -> 复制 `weibo-{Date}` 到 `weibo_data/`
+3. **Agent分析**: 汇总推文和微博内容，进行深度情感与观点分析。
+
+**输出**:
+
+- `step_result/step3d_result.md`
+- `step3d_data.json`
+
+---
 
 ### Step 3e: 威科夫技术分析
 
+**目标**: 由 Agent 基于威科夫理论对主力合约进行深度技术分析
+
+**脚本**: `scripts/step3e_wyckoff.py`
+
 **角色设定**: 理查德·D·威科夫 (Richard D. Wyckoff)
 
-**数据来源**: 本地API获取目标品种日线数据
+**数据来源**: 本地API (`/polls/good/list` + `/polls/detail/{code}/{contract}`)
 
-**分析框架**:
+**核心功能**:
 
-1. **威科夫市场结构分析**
-   - 威科夫价格周期 (吸筹/派发/趋势)
-   - 五大阶段识别 (Phase A-E)
-   - 威科夫三大定律 (供求/因果/努力vs结果)
+1. **自动获取所有主力合约** - 使用 `--all` 参数分析全部品种
+2. **威科夫事件自动检测** - 算法识别关键威科夫事件
+3. **专业图表生成** - 带中文标注的威科夫市场结构图
+4. **威科夫风格报告** - 以大师语气生成分析报告
 
-2. **关键事件定位**
-   - SC (恐慌抛售)
-   - ST (二次测试)
-   - Spring (弹簧/假跌破)
-   - LPS (最后支撑)
-   - SOS (强势信号)
-   - UTAD (上冲回落)
+**威科夫事件检测**:
 
-3. **输出内容**
-   - 当前所处阶段判断
-   - 关键价位标注
-   - 后市预测方向
-   - 带中文标注的威科夫事件图
+| 事件代码 | 中文名称 | 检测逻辑 |
+| -------- | -------- | -------- |
+| SC | 恐慌抛售 | 放量急跌后企稳 |
+| AR | 自动反弹 | SC后的技术性反弹 |
+| ST | 二次测试 | 缩量回测低点 |
+| Spring | 弹簧 | 假跌破支撑后快速收回 |
+| LPS | 最后支撑 | 缩量回踩确认支撑 |
+| SOS | 强势信号 | 放量突破阻力 |
+| BC | 抢购高潮 | 顶部放量，散户狂热 |
 
-- 输出: `step3e_wyckoff_picks.json`
+**阶段识别**:
+
+- Phase A: 停止下跌
+- Phase B: 建立因果
+- Phase C: 测试 (Spring)
+- Phase D: 趋势确立
+- Phase E: 趋势延续
+- 派发区 Phase B: 高位构建派发
+
+**命令用法**:
+
+```bash
+# 分析所有主力合约 (86个)
+python scripts/step3e_wyckoff.py --all -o output/$(date +%Y%m%d)_review --days 500
+
+# 分析指定品种
+python scripts/step3e_wyckoff.py CU NI AU -o output/$(date +%Y%m%d)_review
+
+# 限制分析数量
+python scripts/step3e_wyckoff.py --all --limit 10 -o output/$(date +%Y%m%d)_review
+```
+
+**输出文件**:
+
+| 文件 | 说明 |
+| ---- | ---- |
+| `step_result/step3e_result.md` | 汇总报告 (包含 Agent 综合分析) |
+| `step3e_{CODE}_wyckoff.png` | 威科夫标注图表 |
+| `step3e_{CODE}_report.md` | 威科夫风格分析报告 |
+| `step3e_data.json` | 完整分析数据 |
 
 ### 合并逻辑
 
 ```text
 品种权重 = 出现维度数量
-维度5 (全部命中) → 最高权重 ⭐⭐⭐⭐⭐
-维度4 → 高权重 ⭐⭐⭐⭐
-维度3 → 中权重 ⭐⭐⭐
-维度2 → 低权重 ⭐⭐
-维度1 → 最低权重 ⭐
+
+筛选规则:
+1. 高优先级 (≥3维度): 全部保留
+2. 中优先级 (2维度): 按 IV (隐含波动率) 或 成交量比率 降序排列，取前5名
+3. 低优先级 (1维度): 忽略
 ```
 
-**输出**: `step3_picks_result.md` (合并后的品种优先级列表)
+**输出**: `step_result/step3_result.md` (合并后的品种优先级列表)
 
 ---
 
 ## Step 4: 具体品种分析
 
-**目标**: 对 Step 3 筛选的高权重品种进行深度分析
+**目标**: 由 Agent 对 Step 3 筛选的高权重品种进行深度分析
 
 **分析维度**:
 
@@ -277,6 +602,8 @@ python scripts/step1_macro.py > output/$(date +%Y%m%d)_review/step1_data.json
 
 ## Step 5: 持仓复盘
 
+**目标**: 由 Agent 复盘当前持仓盈亏与风险
+
 **脚本**: `scripts/step5_position.py`
 
 **输出**: `step5_position_result.md`
@@ -285,7 +612,7 @@ python scripts/step1_macro.py > output/$(date +%Y%m%d)_review/step1_data.json
 
 ## Step 6: 交易计划
 
-**目标**: 制定具体可执行的交易计划
+**目标**: 由 Agent 制定具体可执行的交易计划
 
 ### 必须包含
 
@@ -405,7 +732,7 @@ futures/
         ├── step0_global_result.md
         ├── step1_data.json
         ├── step1_macro_result.md
-        ├── step3_picks_result.md
+        ├── step3_result.md
         └── ...
 ```
 

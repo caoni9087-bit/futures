@@ -1,150 +1,185 @@
-#!/usr/bin/env python3
-"""
-Step 3d: 社交媒体筛选 (Social Media Screening)
-从微博/Twitter关注账号中提取品种提及
-
-使用方法:
-1. 设置环境变量 X_AUTH_TOKEN 和 X_CT0 (Twitter认证)
-2. 或使用 --weibo 参数指定微博数据文件
-"""
-
-import json
+import sys
+import os
+import shutil
 import argparse
 import subprocess
-import os
-from datetime import datetime
+import glob
+import json
 from pathlib import Path
+from datetime import datetime
 
-# 品种关键词映射
-GOODS_KEYWORDS = {
-    "AU": ["黄金", "gold", "沪金"],
-    "AG": ["白银", "silver", "沪银"],
-    "CU": ["铜", "copper", "沪铜"],
-    "NI": ["镍", "nickel", "沪镍"],
-    "AL": ["铝", "aluminum", "沪铝"],
-    "ZN": ["锌", "zinc", "沪锌"],
-    "SN": ["锡", "tin", "沪锡"],
-    "PB": ["铅", "lead", "沪铅"],
-    "RB": ["螺纹", "螺纹钢", "rebar"],
-    "HC": ["热卷", "热轧卷板"],
-    "I": ["铁矿", "铁矿石", "iron ore"],
-    "JM": ["焦煤", "coking coal"],
-    "J": ["焦炭", "coke"],
-    "SC": ["原油", "crude", "oil"],
-    "FU": ["燃油", "燃料油", "fuel oil"],
-    "TA": ["PTA", "pta"],
-    "MA": ["甲醇", "methanol"],
-    "EG": ["乙二醇", "MEG"],
-    "PP": ["聚丙烯", "polypropylene"],
-    "L": ["聚乙烯", "塑料", "PE"],
-    "V": ["PVC", "聚氯乙烯"],
-    "M": ["豆粕", "soybean meal"],
-    "Y": ["豆油", "soybean oil"],
-    "P": ["棕榈", "棕榈油", "palm"],
-    "OI": ["菜油", "菜籽油", "rapeseed"],
-    "SR": ["白糖", "sugar"],
-    "CF": ["棉花", "cotton"],
-    "C": ["玉米", "corn"],
-    "LC": ["碳酸锂", "lithium carbonate"],
-    "SI": ["工业硅", "silicon"],
-}
+# Add project root to sys.path
+SCRIPT_DIR = Path(__file__).parent
+PROJECT_ROOT = SCRIPT_DIR.parent
+sys.path.insert(0, str(PROJECT_ROOT))
 
-def extract_goods_from_text(text):
-    """从文本中提取提及的品种"""
-    mentioned = []
-    text_lower = text.lower()
-    for code, keywords in GOODS_KEYWORDS.items():
-        for kw in keywords:
-            if kw.lower() in text_lower:
-                mentioned.append(code)
-                break
-    return list(set(mentioned))
+def run_node_script(script_path, since_arg="today"):
+    # Ensure cwd is the script's directory so it finds node_modules
+    cwd = os.path.dirname(script_path)
+    cmd = ["node", os.path.basename(script_path), "--since", since_arg]
+    print(f"Executing: {' '.join(cmd)} in {cwd}")
+    subprocess.run(cmd, check=True, cwd=cwd)
 
-def fetch_social_picks(twitter_urls=None, weibo_file=None):
-    """社交媒体筛选品种"""
-    result = {
-        "timestamp": datetime.now().isoformat(),
-        "step": "3d_social",
-        "title": "社交媒体筛选",
-        "picks": [],
-        "sources": []
-    }
-    
-    goods_mentions = {}
-    
-    # 处理微博数据文件
-    if weibo_file and Path(weibo_file).exists():
-        try:
-            with open(weibo_file, 'r', encoding='utf-8') as f:
-                weibo_data = json.load(f)
-            
-            for post in weibo_data:
-                content = post.get("content", "") + post.get("title", "")
-                goods = extract_goods_from_text(content)
-                
-                result["sources"].append({
-                    "platform": "weibo",
-                    "author": post.get("author", "unknown"),
-                    "content": content[:100] + "..." if len(content) > 100 else content,
-                    "goods": goods
-                })
-                
-                for g in goods:
-                    goods_mentions[g] = goods_mentions.get(g, 0) + 1
-        except Exception as e:
-            result["weibo_error"] = str(e)
-    
-    # 处理Twitter URLs (如果提供)
-    if twitter_urls:
-        skill_dir = Path.home() / ".gemini/antigravity/skills/baoyu-danger-x-to-markdown"
-        if skill_dir.exists():
-            for url in twitter_urls:
-                try:
-                    # 调用x-to-markdown skill
-                    cmd = f"npx -y bun {skill_dir}/scripts/main.ts {url} --json"
-                    proc = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=30)
-                    if proc.returncode == 0:
-                        tweet_data = json.loads(proc.stdout)
-                        content = tweet_data.get("content", "")
-                        goods = extract_goods_from_text(content)
-                        
-                        result["sources"].append({
-                            "platform": "twitter",
-                            "url": url,
-                            "content": content[:100] + "..." if len(content) > 100 else content,
-                            "goods": goods
-                        })
-                        
-                        for g in goods:
-                            goods_mentions[g] = goods_mentions.get(g, 0) + 1
-                except Exception as e:
-                    result["sources"].append({
-                        "platform": "twitter",
-                        "url": url,
-                        "error": str(e)
-                    })
-    
-    # 汇总picks
-    for code, count in sorted(goods_mentions.items(), key=lambda x: x[1], reverse=True):
-        result["picks"].append({
-            "good_code": code,
-            "mentions": count,
-            "source": "social"
-        })
-    
-    if not result["picks"]:
-        result["note"] = "未检测到品种提及。请提供 --weibo 或 --twitter 参数"
-    
-    return result
+def find_latest_folder(base_dir, prefix):
+    # Find all prefix-YYYY-MM-DD folders
+    folders = glob.glob(os.path.join(base_dir, f"{prefix}-*"))
+    if not folders:
+        return None
+    # Sort by modification time (newest first)
+    folders.sort(key=os.path.getmtime, reverse=True)
+    return folders[0]
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="社交媒体品种筛选")
-    parser.add_argument("--weibo", help="微博数据JSON文件路径")
-    parser.add_argument("--twitter", nargs="+", help="Twitter URL列表")
+def read_content(source_dir):
+    # Read all blog-*/content.md
+    contents = []
+    # Try to sort by blog number
+    blog_dirs = glob.glob(os.path.join(source_dir, "blog-*"))
+    try:
+        blog_dirs.sort(key=lambda x: int(os.path.basename(x).split('-')[1]))
+    except:
+        blog_dirs.sort()
+        
+    for blog_dir in blog_dirs:
+        content_path = os.path.join(blog_dir, "content.md")
+        if os.path.exists(content_path):
+            with open(content_path, "r", encoding="utf-8") as f:
+                contents.append(f.read())
+    return contents
+
+def generate_report(twitter_data, weibo_data, output_file):
+    # Create the report with tweets and a placeholder/instruction for Agent Analysis
+    content = [
+        "# Step 3d: 社交媒体情绪分析",
+        "",
+        f"**日期**: {datetime.now().strftime('%Y-%m-%d')}",
+        f"**推文数量**: {len(twitter_data)}",
+        f"**微博数量**: {len(weibo_data)}",
+        "",
+        "## 🐦 Twitter 推文汇总",
+        ""
+    ]
+    
+    if twitter_data:
+        for i, text in enumerate(twitter_data, 1):
+            content.append(f"### Tweet {i}")
+            content.append(text)
+            content.append("\n---\n")
+    else:
+        content.append("(无数据)")
+
+    content.extend([
+        "",
+        "## 🐉 Weibo 微博汇总",
+        ""
+    ])
+
+    if weibo_data:
+        for i, text in enumerate(weibo_data, 1):
+            content.append(f"### Weibo {i}")
+            content.append(text)
+            content.append("\n---\n")
+    else:
+        content.append("(无数据)")
+
+    content.append("## 🎯 综合分析 (Agent 分析)")
+    content.append("")
+    content.append("### 1. 核心观点提取")
+    content.append("- ")
+    content.append("")
+    content.append("### 2. 市场情绪倾向 (Twitter vs Weibo)")
+    content.append("- ")
+    content.append("")
+    content.append("### 3. 潜在交易机会")
+    content.append("- ")
+    
+    with open(output_file, "w", encoding="utf-8") as f:
+        f.write("\n".join(content))
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("-o", "--output", required=True)
     args = parser.parse_args()
     
-    data = fetch_social_picks(
-        twitter_urls=args.twitter,
-        weibo_file=args.weibo
-    )
-    print(json.dumps(data, ensure_ascii=False, indent=2))
+    output_dir = Path(args.output)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    
+    # Paths
+    twitter_script = "/Users/daniel/Desktop/gy/article-generator/other-task/twitter-task/scrape-twitter-list.js"
+    weibo_script = "/Users/daniel/Desktop/gy/article-generator/other-task/weibo-task/scrape-weibo-list.js"
+    
+    twitter_task_dir = os.path.dirname(twitter_script)
+    weibo_task_dir = os.path.dirname(weibo_script)
+    
+    # 1. Run Twitter Scraper
+    # print("🚀 启动Twitter抓取脚本...", file=sys.stderr)
+    # try:
+    #     run_node_script(twitter_script, "today")
+    # except Exception as e:
+    #     print(f"❌ Twitter抓取失败: {e}", file=sys.stderr)
+
+    # 2. Run Weibo Scraper
+    # print("🚀 启动Weibo抓取脚本...", file=sys.stderr)
+    # try:
+    #     run_node_script(weibo_script, "today")
+    # except Exception as e:
+    #     print(f"❌ Weibo抓取失败: {e}", file=sys.stderr)
+
+    # 3. Process Data
+    twitter_folder = find_latest_folder(twitter_task_dir, "twitter")
+    weibo_folder = find_latest_folder(weibo_task_dir, "weibo")
+    
+    twitter_contents = []
+    weibo_contents = []
+    
+    # Copy Twitter
+    if twitter_folder:
+        print(f"📂 发现Twitter数据: {twitter_folder}", file=sys.stderr)
+        dest = output_dir / "twitter_data"
+        if dest.exists(): shutil.rmtree(dest)
+        shutil.copytree(twitter_folder, dest)
+        twitter_contents = read_content(dest)
+    else:
+        print("❌ 未找到Twitter数据", file=sys.stderr)
+
+    # Copy Weibo
+    if weibo_folder:
+        print(f"📂 发现Weibo数据: {weibo_folder}", file=sys.stderr)
+        dest = output_dir / "weibo_data"
+        if dest.exists(): shutil.rmtree(dest)
+        shutil.copytree(weibo_folder, dest)
+        weibo_contents = read_content(dest)
+    else:
+        print("❌ 未找到Weibo数据", file=sys.stderr)
+
+    # 4. Generate Report
+    result_file = output_dir / "step_result" / "step3d_result.md"
+    result_file.parent.mkdir(parents=True, exist_ok=True)
+    
+    generate_report(twitter_contents, weibo_contents, result_file)
+    print(f"📄 生成报告模板: {result_file}", file=sys.stderr)
+
+    # 5. Save JSON Data (for merge step)
+    json_data = {
+        "timestamp": datetime.now().isoformat(),
+        "step": "3d_social",
+        "twitter_count": len(twitter_contents),
+        "weibo_count": len(weibo_contents),
+        "twitter_data": twitter_contents,
+        "weibo_data": weibo_contents,
+        "picks": [] # Placeholder for now, or could implement keyword sentiment extraction
+    }
+    
+    # Simple Keyword Extraction for Picks (Optional/Basic)
+    keywords = {
+        "Bullish": ["看多", "做多", "上涨", "Bullish", "Long"],
+        "Bearish": ["看空", "做空", "下跌", "Bearish", "Short"]
+    }
+    # (Skipping complex extraction to avoid noise, leaving picks empty for manual review integration or future LLM extraction)
+    
+    json_path = output_dir / "step3d_data.json"
+    with open(json_path, "w", encoding="utf-8") as f:
+        json.dump(json_data, f, indent=2, ensure_ascii=False)
+    print(f"📄 生成数据文件: {json_path}", file=sys.stderr)
+    
+if __name__ == "__main__":
+    main()
