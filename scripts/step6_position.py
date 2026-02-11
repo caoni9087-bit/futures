@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Step 5: 持仓复盘 (Position Review)
+Step 6: 持仓复盘 (Position Review)
 功能: 读取当前持仓，获取实时行情，计算盈亏与风险，生成Agent分析提示词。
 """
 
@@ -51,7 +51,7 @@ POSITION_ANALYSIS_TEMPLATE = """
 4.  **总结**: 
     - 当前仓位管理建议。
 
-请直接填写到 `step_result/step5_result.md` 中。
+请直接填写到 `step_result/step6_result.md` 中。
 """
 
 def load_positions(path):
@@ -142,18 +142,18 @@ def main():
     )
     
     # Save Prompt
-    prompt_path = output_dir / "step5_position.temp.md"
+    prompt_path = output_dir / "step6_position.temp.md"
     with open(prompt_path, "w", encoding="utf-8") as f:
         f.write(prompt)
         
     print(f"📝 Prompt generated: {prompt_path}")
     
     # Save Result Template
-    result_path = output_dir / "step_result" / "step5_result.md"
+    result_path = output_dir / "step_result" / "step6_result.md"
     result_path.parent.mkdir(parents=True, exist_ok=True)
     if not result_path.exists():
         with open(result_path, "w", encoding="utf-8") as f:
-            f.write("# Step 5: 持仓复盘报告\n\n> [!IMPORTANT]\n> 等待 Agent 分析填充...\n\n<!-- AGENT_ANALYSIS -->")
+            f.write("# Step 6: 持仓复盘报告\n\n> [!IMPORTANT]\n> 等待 Agent 分析填充...\n\n<!-- AGENT_ANALYSIS -->")
     
     print(f"✅ Result template ready: {result_path}")
 

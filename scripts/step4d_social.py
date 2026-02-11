@@ -49,7 +49,7 @@ def read_content(source_dir):
 def generate_report(twitter_data, weibo_data, output_file):
     # Create the report with tweets and a placeholder/instruction for Agent Analysis
     content = [
-        "# Step 3d: 社交媒体情绪分析",
+        "# Step 4d: 社交媒体情绪分析",
         "",
         f"**日期**: {datetime.now().strftime('%Y-%m-%d')}",
         f"**推文数量**: {len(twitter_data)}",
@@ -111,18 +111,18 @@ def main():
     weibo_task_dir = os.path.dirname(weibo_script)
     
     # 1. Run Twitter Scraper
-    # print("🚀 启动Twitter抓取脚本...", file=sys.stderr)
-    # try:
-    #     run_node_script(twitter_script, "today")
-    # except Exception as e:
-    #     print(f"❌ Twitter抓取失败: {e}", file=sys.stderr)
+    print("🚀 启动Twitter抓取脚本...", file=sys.stderr)
+    try:
+        run_node_script(twitter_script, "today")
+    except Exception as e:
+        print(f"❌ Twitter抓取失败: {e}", file=sys.stderr)
 
     # 2. Run Weibo Scraper
-    # print("🚀 启动Weibo抓取脚本...", file=sys.stderr)
-    # try:
-    #     run_node_script(weibo_script, "today")
-    # except Exception as e:
-    #     print(f"❌ Weibo抓取失败: {e}", file=sys.stderr)
+    print("🚀 启动Weibo抓取脚本...", file=sys.stderr)
+    try:
+        run_node_script(weibo_script, "today")
+    except Exception as e:
+        print(f"❌ Weibo抓取失败: {e}", file=sys.stderr)
 
     # 3. Process Data
     twitter_folder = find_latest_folder(twitter_task_dir, "twitter")
@@ -152,7 +152,7 @@ def main():
         print("❌ 未找到Weibo数据", file=sys.stderr)
 
     # 4. Generate Report
-    result_file = output_dir / "step_result" / "step3d_result.md"
+    result_file = output_dir / "step_result" / "step4d_result.md"
     result_file.parent.mkdir(parents=True, exist_ok=True)
     
     generate_report(twitter_contents, weibo_contents, result_file)
@@ -161,7 +161,7 @@ def main():
     # 5. Save JSON Data (for merge step)
     json_data = {
         "timestamp": datetime.now().isoformat(),
-        "step": "3d_social",
+        "step": "4d_social",
         "twitter_count": len(twitter_contents),
         "weibo_count": len(weibo_contents),
         "twitter_data": twitter_contents,
@@ -176,7 +176,7 @@ def main():
     }
     # (Skipping complex extraction to avoid noise, leaving picks empty for manual review integration or future LLM extraction)
     
-    json_path = output_dir / "step3d_data.json"
+    json_path = output_dir / "step4d_data.json"
     with open(json_path, "w", encoding="utf-8") as f:
         json.dump(json_data, f, indent=2, ensure_ascii=False)
     print(f"📄 生成数据文件: {json_path}", file=sys.stderr)

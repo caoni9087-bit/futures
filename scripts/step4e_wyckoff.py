@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Step 3e: 威科夫技术分析 (Wyckoff Technical Analysis)
+Step 4e: 威科夫技术分析 (Wyckoff Technical Analysis)
 自动执行威科夫分析，识别市场结构、关键事件，生成专业标注图表和分析报告
 
 核心功能:
@@ -472,7 +472,7 @@ def generate_wyckoff_chart(df: pd.DataFrame, code: str, name: str, analysis: Dic
     plt.tight_layout()
     
     # 保存图表
-    output_path = output_dir / f"step3e_{code}_wyckoff.png"
+    output_path = output_dir / f"step4e_{code}_wyckoff.png"
     plt.savefig(output_path, dpi=150, bbox_inches='tight', facecolor='white')
     plt.close()
     
@@ -641,7 +641,7 @@ def analyze_single_contract(code: str, name: str, main_no: str, days: int, outpu
     
     # 生成报告
     report = generate_wyckoff_report(code, name, df, analysis)
-    report_path = output_dir / f"step3e_{code}_report.md"
+    report_path = output_dir / f"step4e_{code}_report.md"
     with open(report_path, "w", encoding="utf-8") as f:
         f.write(report)
     result["report_path"] = str(report_path)
@@ -666,7 +666,7 @@ def generate_summary_md(result: Dict, output_dir: Path) -> Path:
     result_dir.mkdir(parents=True, exist_ok=True)
     
     lines = [
-        "# Step 3e: 威科夫技术分析汇总",
+        "# Step 4e: 威科夫技术分析汇总",
         "",
         f"**日期**: {datetime.now().strftime('%Y-%m-%d')}",
         f"**分析品种**: {result.get('total_contracts', 0)}个",
@@ -738,11 +738,11 @@ def generate_summary_md(result: Dict, output_dir: Path) -> Path:
         "---",
         "",
         f"*生成时间: {datetime.now().isoformat()}*",
-        "*工具脚本: scripts/step3e_wyckoff.py*"
+        "*工具脚本: scripts/step4e_wyckoff.py*"
     ])
     
     # 保存到step_result目录
-    result_file = result_dir / "step3e_result.md"
+    result_file = result_dir / "step4e_result.md"
     with open(result_file, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
     
@@ -786,7 +786,7 @@ def main():
     
     result = {
         "timestamp": datetime.now().isoformat(),
-        "step": "3e_wyckoff",
+        "step": "4e_wyckoff",
         "title": "威科夫技术分析",
         "total_contracts": len(contracts_to_analyze),
         "analyses": [],

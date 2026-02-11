@@ -442,6 +442,84 @@ def save_index_prompt(output_dir, key, name, prompt):
     
     return str(filepath)
 
+
+
+GLOBAL_MACRO_PROMPT = """
+你是一位以 Richard D. Wyckoff 理论为核心的全球宏观对冲基金经理。请根据以下全球宏观数据，对当前宏观环境进行深度研判，并评估其对中国期货市场的影响。
+
+## 📅 分析日期: {date}
+
+## 📊 核心宏观数据
+{macro_data}
+
+## 🎯 分析任务
+
+请撰写一份简洁、专业、具有可操作性的日报。
+
+### 1. 全球宏观环境判断 (Global Macro Context)
+- **趋势定性**: 美元/美债/VIX 的组合显示当前市场处于什么状态？(如：Risk-On, Risk-Off, 通胀交易, 衰退交易)
+- **核心驱动**: 黄金/原油/铜的走势反映了什么样的资金流动？
+
+### 2. 对国内期货市场影响 (Impact on China Futures)
+请用表格形式列出受影响最大的板块：
+
+| 板块 | 影响方向 (利多/利空/震荡) | 核心逻辑 (1句) | 重点关注品种 |
+|---|---|---|---|
+| 有色金属 | ... | ... | ... |
+| 能源化工 | ... | ... | ... |
+| 贵金属 | ... | ... | ... |
+| 农产品 | ... | ... | ... |
+| 股指期货 | ... | ... | ... |
+
+### 3. 今日关注要点 (Daily Focus)
+- 列出3个最值得关注的交易机会或风险点。
+- 格式: [品种/板块] 逻辑简述
+
+## ⚠️ 风格要求
+- **不要** 罗列数据，直接给结论。
+- **不要** 模棱两可，给出明确的多空倾向。
+- 使用金融专业术语 (如: 期限利差、波动率微笑、逼空、流动性溢价)。
+- 输出格式必须符合 Markdown，以便直接嵌入日报。
+"""
+
+def save_agent_prompt(data, output_dir):
+    """保存供Agent使用的综合分析提示词"""
+    print("🤖 Generating Agent Prompt...", file=sys.stderr)
+    
+    # 1. 准备数据
+    macro_data_lines = []
+    # 优先排序: 宏观 -> 贵金属 -> 能源 -> 有色
+    sort_order = ["DXY", "US10Y", "VIX", "GOLD", "SILVER", "WTI", "COPPER", "A50_ETF"]
+    
+    for key in sort_order:
+        item = data.get("data", {}).get(key)
+        if not item or "error" in item: continue
+        
+        name = item.get("name", key)
+        price = item.get("latest", {}).get("close", 0)
+        daily = item.get("change_pct", 0)
+        trend20 = item.get("change_20d_pct", 0)
+        macro_data_lines.append(f"- {name} ({key}): {price} (日 {daily:+.2f}%, 20日 {trend20:+.2f}%)")
+        
+    macro_data_str = "\\n".join(macro_data_lines)
+    
+    poly_summary = "\\n".join(data.get("summary", []))
+    
+    # 2. 构建 Prompt
+    prompt = GLOBAL_MACRO_PROMPT.format(
+        date=data.get("target_date"),
+        macro_data=macro_data_str,
+        poly_summary=poly_summary
+    )
+    
+    # 3. 保存到文件
+    output_dir = Path(output_dir)
+    filepath = output_dir / "step0_agent_prompt.md"
+    with open(filepath, "w", encoding="utf-8") as f:
+        f.write(prompt)
+        
+    return str(filepath)
+
 def generate_final_markdown(data, output_dir):
     """生成最终的step0分析结果markdown"""
     output_dir = Path(output_dir)
@@ -502,13 +580,13 @@ def generate_final_markdown(data, output_dir):
         "",
         "---",
         "",
-        "## 🎯 综合分析 (待AI/人工填写)",
+        "## 🎯 综合分析 (待Agent填写)",
         "",
         "<!-- AGENT_ANALYSIS_START -->",
         "",
         "### 1. 全球宏观环境判断",
         "",
-        "_请根据各指数分析结果填写_",
+        "_请根据 step0_agent_prompt.md 内容填写_",
         "",
         "### 2. 对国内期货市场影响",
         "",
@@ -530,6 +608,9 @@ def generate_final_markdown(data, output_dir):
         "",
         "---",
         "",
+    ])
+    
+    lines.extend([
         "## 📁 各指数分析文件",
         "",
         "以下临时文件包含各指数的LLM分析提示词，作为分析依据：",
@@ -552,6 +633,37 @@ def generate_final_markdown(data, output_dir):
     
     return str(filepath)
 
+
+
+
+def generate_polymarket_summary(poly_data):
+    """生成Polymarket简要汇总"""
+    if not poly_data:
+        return ["Polymarket: 获取失败或无数据"]
+        
+    analysis = poly_data.get("analysis", {})
+    summary = []
+    
+    # 统计有多少个品种有高置信度信号
+    high_conf_count = 0
+    assets = []
+    
+    for code, item in analysis.items():
+        raw_items = item.get("raw_items", {})
+        signals = raw_items.get("signals", [])
+        
+        high_signals = [s for s in signals if "置信度: 高" in s or "[High]" in s]
+        if high_signals:
+            high_conf_count += len(high_signals)
+            assets.append(item.get("name", code))
+            
+    if high_conf_count > 0:
+        summary.append(f"Polymarket: 发现 {high_conf_count} 个高置信度信号 ({', '.join(assets[:3])}...)")
+    else:
+        summary.append("Polymarket: 暂无高置信度信号")
+        
+    return summary
+
 def fetch_global_data(target_date=None, output_dir=None):
     """获取全部全球宏观数据"""
     if target_date is None:
@@ -572,7 +684,8 @@ def fetch_global_data(target_date=None, output_dir=None):
         "summary": [],
         "db_path": str(DB_PATH),
         "temp_files": [],
-        "result_file": None
+        "result_file": None,
+        "prompt_file": None
     }
     
     try:
@@ -589,20 +702,22 @@ def fetch_global_data(target_date=None, output_dir=None):
             result["data"].update(ak_data)
         else:
             result["akshare_error"] = ak_data.get("error", "未知错误")
-        
-        # 生成摘要
-        result["summary"] = generate_summary(result["data"])
-        
+            
+
+            
         # 如果指定了输出目录，生成LLM提示词文件
         if output_dir:
+            # 1. 生成综合Agent Prompt
+            result["prompt_file"] = save_agent_prompt(result, output_dir)
+            
+            # 2. 生成单个指数分析Prompt (保持原有逻辑)
             for key, data in result["data"].items():
                 prompt = generate_index_prompt(key, data)
                 if prompt:
-                    # 保存提示词
                     filepath = save_index_prompt(output_dir, key, data.get("name", key), prompt)
                     result["temp_files"].append(filepath)
             
-            # 生成最终结果文件
+            # 3. 生成最终结果文件
             result["result_file"] = generate_final_markdown(result, output_dir)
         
     finally:
@@ -629,9 +744,9 @@ if __name__ == "__main__":
     # 输出结果
     if args.output:
         print(f"✅ 生成 {len(data.get('temp_files', []))} 个指数分析文件")
+        if data.get("prompt_file"):
+            print(f"🤖 Agent Prompt: {data.get('prompt_file')}")
         print(f"📄 结果文件: {data.get('result_file')}")
-        for f in data.get("temp_files", []):
-            print(f"   - {f}")
     else:
         print(json.dumps(data, ensure_ascii=False, indent=2))
 

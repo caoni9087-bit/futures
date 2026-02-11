@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Step 1: 宏观环境扫描 (Macro Environment Scan)
+Step 2: 宏观环境扫描 (Macro Environment Scan)
 使用本地API获取市场总览数据，生成LLM分析提示词和结果markdown
 """
 
@@ -129,7 +129,7 @@ def fetch_macro_data():
     """获取宏观市场参考数据"""
     result = {
         "timestamp": datetime.now().isoformat(),
-        "step": "1_macro",
+        "step": "2_macro",
         "title": "市场总览",
         "data": {},
         "raw_data": {}
@@ -265,7 +265,7 @@ def generate_result_markdown(data, output_dir):
     d = data.get("data", {})
     
     lines = [
-        "# Step 1: 市场总览分析",
+        "# Step 2: 市场总览分析",
         "",
         f"**日期**: {data.get('timestamp', '')[:10]}",
         f"**生成时间**: {data.get('timestamp', '')}",
@@ -376,25 +376,25 @@ def generate_result_markdown(data, output_dir):
     result_dir.mkdir(parents=True, exist_ok=True)
     
     # 保存结果文件到step_result目录
-    result_path = result_dir / "step1_result.md"
+    result_path = result_dir / "step2_result.md"
     with open(result_path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
     
     # 保存LLM提示词文件
     prompt = generate_llm_prompt(data)
-    prompt_path = output_dir / "step1_market.temp.md"
-    prompt_content = f"""# Step 1 市场分析提示词
+    prompt_path = output_dir / "step2_market.temp.md"
+    prompt_content = f"""# Step 2 市场分析提示词
 
 {prompt}
 
 ---
-*此文件由 step1_macro.py 自动生成，请将上述内容发送给LLM进行分析。*
+*此文件由 step2_macro.py 自动生成，请将上述内容发送给LLM进行分析。*
 """
     with open(prompt_path, "w", encoding="utf-8") as f:
         f.write(prompt_content)
     
     # 保存原始JSON数据
-    json_path = output_dir / "step1_data.json"
+    json_path = output_dir / "step2_data.json"
     with open(json_path, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
     

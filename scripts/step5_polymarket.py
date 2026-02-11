@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Step 4 Polymarket: 预测市场情绪分析
+Step 5 Polymarket: 预测市场情绪分析
 查询Polymarket相关预测市场，获取交易者观点分布
 """
 
@@ -157,7 +157,7 @@ def main():
     
     result = {
         "timestamp": datetime.now().isoformat(),
-        "step": "4_polymarket",
+        "step": "5_polymarket",
         "title": "Polymarket 预测市场情绪",
         "analyses": []
     }

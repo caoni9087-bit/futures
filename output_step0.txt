@@ -1,0 +1,257 @@
+{
+  "timestamp": "2026-02-12T00:42:21.166146",
+  "target_date": "2026-02-12",
+  "step": "0_global",
+  "title": "全球宏观数据",
+  "lookback_days": 20,
+  "data": {
+    "DXY": {
+      "name": "美元指数",
+      "symbol": "DX-Y.NYB",
+      "source": "yfinance",
+      "latest": {
+        "date": "2026-02-11",
+        "open": 96.914,
+        "high": 97.272,
+        "low": 96.494,
+        "close": 96.919,
+        "volume": null
+      },
+      "change_pct": 0.12,
+      "change_20d_pct": -2.23,
+      "impact": "美元强→商品弱"
+    },
+    "VIX": {
+      "name": "恐慌指数",
+      "symbol": "^VIX",
+      "source": "yfinance",
+      "latest": {
+        "date": "2026-02-11",
+        "open": 17.87,
+        "high": 18.96,
+        "low": 16.75,
+        "close": 17.74,
+        "volume": null
+      },
+      "change_pct": -0.28,
+      "change_20d_pct": 5.91,
+      "impact": "市场情绪"
+    },
+    "US10Y": {
+      "name": "美国10年期国债",
+      "symbol": "^TNX",
+      "source": "yfinance",
+      "latest": {
+        "date": "2026-02-11",
+        "open": 4.133,
+        "high": 4.206,
+        "low": 4.125,
+        "close": 4.168,
+        "volume": null
+      },
+      "change_pct": 0.51,
+      "change_20d_pct": 0.68,
+      "impact": "资金成本"
+    },
+    "SPX": {
+      "name": "标普500",
+      "symbol": "^GSPC",
+      "source": "yfinance",
+      "latest": {
+        "date": "2026-02-11",
+        "open": 6976.48,
+        "high": 6993.48,
+        "low": 6911.9702,
+        "close": 6949.9502,
+        "volume": 1343968000.0
+      },
+      "change_pct": 0.12,
+      "change_20d_pct": 0.34,
+      "impact": "风险偏好"
+    },
+    "USDCNY": {
+      "name": "美元/人民币",
+      "symbol": "CNY=X",
+      "source": "yfinance",
+      "latest": {
+        "date": "2026-02-11",
+        "open": 6.9132,
+        "high": 6.9165,
+        "low": 6.9067,
+        "close": 6.912,
+        "volume": null
+      },
+      "change_pct": -0.14,
+      "change_20d_pct": -0.87,
+      "impact": "汇率"
+    },
+    "GOLD": {
+      "name": "COMEX黄金",
+      "symbol": "GC=F",
+      "source": "yfinance",
+      "latest": {
+        "date": "2026-02-11",
+        "open": 5048.0,
+        "high": 5144.5,
+        "low": 5036.2998,
+        "close": 5091.8999,
+        "volume": 97920.0
+      },
+      "change_pct": 1.76,
+      "change_20d_pct": 10.06,
+      "impact": "避险资产"
+    },
+    "SILVER": {
+      "name": "COMEX白银",
+      "symbol": "SI=F",
+      "source": "yfinance",
+      "latest": {
+        "date": "2026-02-11",
+        "open": 80.5,
+        "high": 86.12,
+        "low": 80.415,
+        "close": 83.365,
+        "volume": 45374.0
+      },
+      "change_pct": 3.92,
+      "change_20d_pct": -8.26,
+      "impact": "贵金属"
+    },
+    "WTI": {
+      "name": "WTI原油",
+      "symbol": "CL=F",
+      "source": "yfinance",
+      "latest": {
+        "date": "2026-02-11",
+        "open": 64.2,
+        "high": 65.83,
+        "low": 64.15,
+        "close": 65.23,
+        "volume": 152804.0
+      },
+      "change_pct": 1.99,
+      "change_20d_pct": 5.18,
+      "impact": "能源成本"
+    },
+    "BRENT": {
+      "name": "布伦特原油",
+      "symbol": "BZ=F",
+      "source": "yfinance",
+      "latest": {
+        "date": "2026-02-11",
+        "open": 69.11,
+        "high": 70.72,
+        "low": 69.01,
+        "close": 70.07,
+        "volume": 31669.0
+      },
+      "change_pct": 1.85,
+      "change_20d_pct": 5.34,
+      "impact": "国际油价"
+    },
+    "NG": {
+      "name": "天然气",
+      "symbol": "NG=F",
+      "source": "yfinance",
+      "latest": {
+        "date": "2026-02-11",
+        "open": 3.159,
+        "high": 3.181,
+        "low": 3.055,
+        "close": 3.172,
+        "volume": 70025.0
+      },
+      "change_pct": 1.83,
+      "change_20d_pct": 1.67,
+      "impact": "能源/化工"
+    },
+    "COPPER": {
+      "name": "COMEX铜",
+      "symbol": "HG=F",
+      "source": "yfinance",
+      "latest": {
+        "date": "2026-02-11",
+        "open": 5.9085,
+        "high": 6.088,
+        "low": 5.893,
+        "close": 5.9305,
+        "volume": 51053.0
+      },
+      "change_pct": 0.59,
+      "change_20d_pct": -1.31,
+      "impact": "工业需求"
+    },
+    "COPX": {
+      "name": "铜矿ETF",
+      "symbol": "COPX",
+      "source": "yfinance",
+      "latest": {
+        "date": "2026-02-11",
+        "open": 90.96,
+        "high": 91.3372,
+        "low": 88.3,
+        "close": 90.15,
+        "volume": 2561322.0
+      },
+      "change_pct": 2.18,
+      "change_20d_pct": 9.42,
+      "impact": "铜产业链"
+    },
+    "A50_ETF": {
+      "name": "A50 ETF (港股)",
+      "symbol": "2823.HK",
+      "source": "yfinance",
+      "latest": {
+        "date": "2026-02-11",
+        "open": 16.34,
+        "high": 16.35,
+        "low": 16.22,
+        "close": 16.3,
+        "volume": 4462453.0
+      },
+      "change_pct": -0.24,
+      "change_20d_pct": -1.09,
+      "impact": "A股预期"
+    },
+    "FXI": {
+      "name": "中国大盘ETF",
+      "symbol": "FXI",
+      "source": "yfinance",
+      "latest": {
+        "date": "2026-02-11",
+        "open": 39.3,
+        "high": 39.37,
+        "low": 39.055,
+        "close": 39.22,
+        "volume": 11861196.0
+      },
+      "change_pct": -0.78,
+      "change_20d_pct": -2.05,
+      "impact": "中国资产"
+    },
+    "KWEB": {
+      "name": "中国科技ETF",
+      "symbol": "KWEB",
+      "source": "yfinance",
+      "latest": {
+        "date": "2026-02-11",
+        "open": 34.22,
+        "high": 34.285,
+        "low": 33.74,
+        "close": 33.825,
+        "volume": 10233170.0
+      },
+      "change_pct": -1.41,
+      "change_20d_pct": -8.13,
+      "impact": "中概股"
+    }
+  },
+  "summary": [
+    "COMEX黄金 20日 ↑10.1%",
+    "WTI原油 20日 ↑5.2%",
+    "Polymarket: 暂无高置信度信号"
+  ],
+  "db_path": "/Users/daniel/Desktop/futures/data/global_macro.db",
+  "temp_files": [],
+  "result_file": null
+}

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Step 6: 交易计划 (Trading Plan)
+Step 7: 交易计划 (Trading Plan)
 生成期货和期权交易计划模板
 """
 
@@ -11,7 +11,7 @@ def generate_plan():
     """生成交易计划模板"""
     result = {
         "timestamp": datetime.now().isoformat(),
-        "step": "6_plan",
+        "step": "7_plan",
         "title": "交易计划",
         "futures_plan_template": None,
         "options_plan_template": None

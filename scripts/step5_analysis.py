@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Step 4: 具体品种分析 (Deep Analysis)
+Step 5: 具体品种分析 (Deep Analysis)
 对筛选的品种进行多维度综合分析
 """
 
@@ -119,7 +119,7 @@ def main():
     
     result = {
         "timestamp": datetime.now().isoformat(),
-        "step": "4_analysis",
+        "step": "5_analysis",
         "title": "具体品种分析",
         "analyses": []
     }

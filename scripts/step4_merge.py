@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Step 3 Merge: 品种筛选合并 (Picks Merger)
-合并3a/3b/3c/3d/3e的筛选结果，计算权重
+Step 4 Merge: 品种筛选合并 (Picks Merger)
+合并 4a/4b/4c/4d/4e 的筛选结果，计算权重
 逻辑更新:
 - 高优先级 (>=3维度): 全部保留
 - 中优先级 (2维度): 按IV或成交量排序，取前5个
@@ -82,7 +82,7 @@ def load_tech_data(output_dir):
     1. Code -> Info Map (包含Volume Ratio等)
     2. Name -> Code Map (用于Option数据映射)
     """
-    tech_file = Path(output_dir) / "step3b_data.json"
+    tech_file = Path(output_dir) / "step4b_data.json"
     code_info = {}
     name_to_code = {}
     
@@ -113,7 +113,7 @@ def load_tech_data(output_dir):
                     name_to_code[name] = code # Keep original too
                     
         except Exception as e:
-            print(f"Error loading step3b: {e}", file=__import__('sys').stderr)
+            print(f"Error loading step4b: {e}", file=__import__('sys').stderr)
             
     return code_info, name_to_code
 
@@ -122,7 +122,7 @@ def load_option_data(output_dir, name_to_code):
     加载Step 3c数据，构建:
     Code -> IV Map
     """
-    option_file = Path(output_dir) / "step3c_data.json"
+    option_file = Path(output_dir) / "step4c_data.json"
     code_iv = {}
     
     if option_file.exists():
@@ -145,7 +145,7 @@ def load_option_data(output_dir, name_to_code):
                         code_iv[code] = iv
                     
         except Exception as e:
-             print(f"Error loading step3c: {e}", file=__import__('sys').stderr)
+             print(f"Error loading step4c: {e}", file=__import__('sys').stderr)
              
     return code_iv
 
@@ -153,7 +153,7 @@ def merge_picks(output_dir):
     """合并各维度筛选结果"""
     result = {
         "timestamp": datetime.now().isoformat(),
-        "step": "3_merge",
+        "step": "4_merge",
         "title": "品种筛选合并",
         "dimension_picks": {},
         "merged_picks": [],
@@ -166,11 +166,11 @@ def merge_picks(output_dir):
     
     # 读取各步骤的筛选结果
     step_files = {
-        "news": "step3a_data.json",
-        "tech": "step3b_data.json", 
-        "option": "step3c_data.json",
-        "social": "step3d_data.json",
-        "wyckoff": "step3e_data.json"
+        "news": "step4a_data.json",
+        "tech": "step4b_data.json", 
+        "option": "step4c_data.json",
+        "social": "step4d_data.json",
+        "wyckoff": "step4e_data.json"
     }
     
     goods_dimensions = {}  # {good_code: {"dimensions": [...], "info": {...}}}
@@ -294,9 +294,11 @@ def merge_picks(output_dir):
         
     # --- Filter & Sort Logic ---
     
-    # 1. High Priority: Keep ALL
+    # 1. High Priority: Sort by IV DESC, then Vol Ratio DESC. Keep Top 3.
+    high_priority.sort(key=lambda x: (x["iv"], x["vol_ratio"]), reverse=True)
+    high_priority = high_priority[:3]
+
     # 2. Medium Priority: Sort by IV DESC, then Vol Ratio DESC. Keep Top 5.
-    
     medium_priority.sort(key=lambda x: (x["iv"], x["vol_ratio"]), reverse=True)
     medium_priority = medium_priority[:5]
     
@@ -315,7 +317,7 @@ def generate_report(result, output_dir):
     result_dir.mkdir(parents=True, exist_ok=True)
     
     lines = [
-        "# Step 3: 品种筛选合并报告",
+        "# Step 4: 品种筛选合并报告",
         "",
         f"**日期**: {datetime.now().strftime('%Y-%m-%d')}",
         "",
@@ -338,7 +340,7 @@ def generate_report(result, output_dir):
         "---",
         "",
         "## ⭐ 高优先级品种 (≥3个维度命中)",
-        "保留所有高优先级品种。",
+        "仅保留前3个 (按 Option IV 或 Vol Ratio 排序)。",
         "",
     ])
     
@@ -383,7 +385,7 @@ def generate_report(result, output_dir):
         f"*生成时间: {datetime.now().isoformat()}*"
     ])
     
-    report_path = result_dir / "step3_result.md"
+    report_path = result_dir / "step4_result.md"
     with open(report_path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
     
@@ -397,7 +399,7 @@ if __name__ == "__main__":
     
     data = merge_picks(args.dir)
     
-    json_path = Path(args.dir) / "step3_merge_data.json"
+    json_path = Path(args.dir) / "step4_merge_data.json"
     with open(json_path, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
     
