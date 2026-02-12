@@ -53,7 +53,13 @@ def main():
         "chain": chain_data,
     }
     
-    # 3. Generate Markdown Prompt
+    # Formatted Chain Data
+    global_macro_text = "\n".join([f"- {g['symbol']}: {g['change_percent']}% ({g.get('impact', 'Neutral')})" for g in chain_data.get('global_macro', [])])
+    poly_text = "\n".join([f"- {p['title']}: {p['outcome']} ({int(p['probability']*100)}%)" for p in chain_data.get('polymarket', [])])
+    
+    social = chain_data.get('social', {})
+    social_text = "Twitter:\n" + "\n".join([f"  - {t}" for t in social.get('twitter', [])[:3]]) + "\nWeibo:\n" + "\n".join([f"  - {w}" for w in social.get('weibo', [])[:3]])
+
     lines = [
         f"# {code} Final Analysis Prompt",
         "",
@@ -77,9 +83,16 @@ def main():
         "## 4. Chain & Sector",
         f"- **Resonance**: {chain_data.get('resonance', 'N/A')}",
         f"- **Sectors**: {[s['name'] for s in chain_data.get('sectors', [])]}",
+        f"- **Summary**: {chain_data.get('summary_text', 'N/A')}",
         "",
-        "## 5. Polymarket (External)",
-        "Refer to Step 5d report for Polymarket insights.",
+        "## 5. Global Macro Correlation",
+        global_macro_text if global_macro_text else "(No significant correlation found)",
+        "",
+        "## 6. Prediction Market (Polymarket)",
+        poly_text if poly_text else "(No direct relevant markets found)",
+        "",
+        "## 7. Social Sentiment",
+        social_text,
         "",
         "---",
         "",

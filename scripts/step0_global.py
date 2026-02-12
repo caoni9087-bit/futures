@@ -743,10 +743,16 @@ if __name__ == "__main__":
     
     # 输出结果
     if args.output:
+        # Save JSON data
+        json_path = Path(args.output) / "step0_data.json"
+        with open(json_path, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+            
         print(f"✅ 生成 {len(data.get('temp_files', []))} 个指数分析文件")
         if data.get("prompt_file"):
             print(f"🤖 Agent Prompt: {data.get('prompt_file')}")
         print(f"📄 结果文件: {data.get('result_file')}")
+        print(f"💾 数据文件: {json_path}")
     else:
         print(json.dumps(data, ensure_ascii=False, indent=2))
 

@@ -51,23 +51,43 @@ def main():
     
     # Ensure output directory exists
     output_dir.mkdir(parents=True, exist_ok=True)
-    (output_dir / "step_result").mkdir(parents=True, exist_ok=True)
+    step_result_dir = output_dir / "step_result"
+    step_result_dir.mkdir(parents=True, exist_ok=True)
     (output_dir / "data").mkdir(parents=True, exist_ok=True)
     
     # Step 0-3: Macro & Sector (Run only if results don't exist)
     print("\n--- Step 0-3: Checking Macro Environment ---")
-    if not (output_dir / "step_result/step0_result.md").exists():
+    if not (step_result_dir / "step0_result.md").exists():
         if not run_command(f"{sys.executable} scripts/step0_global.py -o {output_dir}"): return
+    else:
+        print("✅ Step 0 (Global) already exists.")
     
-    if not (output_dir / "step_result/step1_result.md").exists():
+    if not (step_result_dir / "step1_result.md").exists():
         if not run_command(f"{sys.executable} scripts/step1_polymarket.py -o {output_dir}"): return
+    else:
+        print("✅ Step 1 (Polymarket) already exists.")
         
-    if not (output_dir / "step_result/step2_result.md").exists():
+    if not (step_result_dir / "step2_result.md").exists():
         if not run_command(f"{sys.executable} scripts/step2_macro.py -o {output_dir}"): return
+    else:
+        print("✅ Step 2 (Macro) already exists.")
         
-    if not (output_dir / "step_result/step3_result.md").exists():
-        if not run_command(f"{sys.executable} scripts/step3_sector.py -o {output_dir}"): return
+    # Step 3: Sector Analysis
+    if not (step_result_dir / "step3_result.md").exists():
+        print("\n--- Step 3: Sector Analysis ---")
+        if not run_command(f"{sys.executable} scripts/step3_sector.py --output {output_dir}"):
+            print("⚠️ Step 3 Failed, but continuing...")
+    else:
+        print("✅ Step 3 (Sector) already exists.")
 
+    # Step 4d: Social Sentiment
+    if not (step_result_dir / "step4d_result.md").exists():
+        print("\n--- Step 4d: Social Sentiment ---")
+        if not run_command(f"{sys.executable} scripts/step4d_social.py --output {output_dir}"):
+            print("⚠️ Step 4d Failed, but continuing...")
+    else:
+        print("✅ Step 4d (Social) already exists.")
+    
     # Step 5: Specific Analysis
     print(f"\n--- Step 5: Deep Analysis for {code} ---")
     

@@ -173,9 +173,10 @@ def generate_dashboard(output_dir, target_code=None):
                         </div>
                     </div>
                     <div class="card-body">
-                        <div class="row g-4">
+                        <!-- Row 1: Core Metrics -->
+                        <div class="row g-4 mb-4">
                             <!-- 1. Technicals (技术面) -->
-                            <div class="col-md-3 border-end">
+                            <div class="col-md-4 border-end">
                                 <div class="section-title">技术面 (Technicals)</div>
                                 <div class="row mb-3">
                                     <div class="col-6">
@@ -203,7 +204,7 @@ def generate_dashboard(output_dir, target_code=None):
                             </div>
                             
                             <!-- 2. Options & Sentiment (期权情绪) -->
-                            <div class="col-md-3 border-end">
+                            <div class="col-md-4 border-end">
                                 <div class="section-title">期权与情绪 (Options)</div>
                                 <div class="row mb-3">
                                     <div class="col-6">
@@ -221,30 +222,34 @@ def generate_dashboard(output_dir, target_code=None):
                                 </div>
                                 <div id="gauge-{code}" style="height: 120px;"></div>
                             </div>
-                            
-                            <!-- 3. Wyckoff & Polymarket (威科夫与预测) -->
-                            <div class="col-md-3 border-end">
-                                <div class="section-title">威科夫与预测 (Advanced)</div>
-                                <div class="mb-3">
-                                    <div class="metric-label mb-1">威科夫形态 (Wyckoff)</div>
-                                    {f'<img src="data:image/png;base64,{wyckoff_b64}" class="wyckoff-img">' if wyckoff_b64 else '<div class="text-muted small">暂无图表</div>'}
-                                </div>
-                                <div>
-                                    <div class="metric-label mb-1">Polymarket 预测数据</div>
-                                    <div class="poly-report">
-                                        {poly_html if poly_html else '暂无相关预测数据'}
-                                    </div>
-                                </div>
-                            </div>
-                            
-                            <!-- 4. News & Chain (新闻与产业链) -->
-                            <div class="col-md-3">
+
+                            <!-- 3. News & Chain (新闻与产业链) -->
+                            <div class="col-md-4">
                                 <div class="section-title">核心利多/利空新闻 (News)</div>
                                 <div class="mb-3">
                                     <div class="metric-label">产业链共振: {chain_resonance}</div>
                                 </div>
                                 <div class="news-list">
                                     {news_html}
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Row 2: Advanced Analysis -->
+                        <div class="row g-4">
+                            <!-- 4. Wyckoff (威科夫) - Larger View -->
+                            <div class="col-md-8 border-end">
+                                <div class="section-title">威科夫形态 (Wyckoff Analysis)</div>
+                                <div class="text-center">
+                                    {f'<img src="data:image/png;base64,{wyckoff_b64}" class="wyckoff-img" style="max-height: 500px; width: auto; max-width: 100%;">' if wyckoff_b64 else '<div class="text-muted py-5">暂无图表</div>'}
+                                </div>
+                            </div>
+                            
+                            <!-- 5. Polymarket (预测市场) -->
+                            <div class="col-md-4">
+                                <div class="section-title">Polymarket 预测数据</div>
+                                <div class="poly-report" style="max-height: 500px;">
+                                    {poly_html if poly_html else '暂无相关预测数据'}
                                 </div>
                             </div>
                         </div>
