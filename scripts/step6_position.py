@@ -1,161 +1,209 @@
 #!/usr/bin/env python3
 """
-Step 6: 持仓复盘 (Position Review)
-功能: 读取当前持仓，获取实时行情，计算盈亏与风险，生成Agent分析提示词。
+Step 6: Position Review
+Reads holds.json, fetches current prices, calculates profit/loss.
+
+Input: holds.json
+Output: output/.../step6_positions.json
 """
 
+import sys
 import json
 import argparse
-import sys
-import os
+import requests
+import re
 from pathlib import Path
 from datetime import datetime
-import pandas as pd
 
-# Set up path to import util
-current_dir = Path(__file__).parent
-project_root = current_dir.parent
-sys.path.insert(0, str(project_root))
+# Add project root to path
+SCRIPT_DIR = Path(__file__).parent
+PROJECT_ROOT = SCRIPT_DIR.parent
+sys.path.insert(0, str(PROJECT_ROOT))
 
-try:
-    import util.tech_analysis as tech
-except ImportError:
-    tech = None
+from util.options_api_config import get_api_config
 
-# 默认持仓文件位置
-POSITIONS_FILE = project_root / "positions.json"
+# Constants
+API_HOST = "http://127.0.0.1:8000"
+TIMEOUT = 10
 
-POSITION_ANALYSIS_TEMPLATE = """
-你是一位资深风控经理。请根据以下持仓数据，对当前账户进行风险评估和复盘。
+# Helper to identify asset type
+def get_asset_type(code):
+    # Regex for Option: 2-3 letters + 4 digits + [C|P] + Strike
+    # e.g. SN2603P360000 -> SN (Letters), 2603 (Digits), P (Type), 360000 (Strike)
+    if re.search(r'^[A-Z]{1,3}\d{4}[C|P]\d+$', code):
+        return "option"
+    return "futures"
 
-## 1. 账户概况
-- **评估时间**: {time}
-- **持仓总数**: {count}
-- **浮动盈亏 (估算)**: {total_pnl:.2f}
-
-## 2. 持仓详情
-{positions_content}
-
----
-
-## 请输出复盘报告 (Markdown格式):
-
-1.  **账户风险评分 (0-10)**: (分数越高风险越大)
-    - 理由: (例如: 集中度过高、逆势持仓、距止损过近)
-2.  **逐笔持仓点评**:
-    - **{Code}**: (建议: 继续持有/减仓/清仓/移动止损)
-      - 逻辑: (基于当前价格 {Price} 与成本 {Cost} 及技术走势)
-3.  **操作指令**:
-    - 止损预警: (列出需立即处理的危险持仓)
-    - 止盈建议: (列出达到目标的持仓)
-4.  **总结**: 
-    - 当前仓位管理建议。
-
-请直接填写到 `step_result/step6_result.md` 中。
-"""
-
-def load_positions(path):
-    if not path.exists():
-        # Create dummy if not exists
-        dummy = [
-            {"code": "AO2503", "name": "氧化铝2503", "direction": "long", "cost": 3200, "volume": 2, "stop_loss": 3100, "take_profit": 3400, "strategy": "趋势跟随"},
-            {"code": "m2505", "name": "豆粕2505", "direction": "short", "cost": 3150, "volume": 5, "stop_loss": 3200, "take_profit": 3000, "strategy": "基本面空头"}
-        ]
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(dummy, f, ensure_ascii=False, indent=2)
-        print(f"⚠️ Positions file not found. Created dummy at: {path}", file=sys.stderr)
-        return dummy
+def fetch_futures_price(code):
+    """
+    Fetch Futures Price.
+    Try Eastmoney API first as it's more real-time for specific contracts.
+    """
+    # Simply use the local API /poll/api/trade/detail or similar if available
+    # Or fallback to tech analysis util if we want OHLC
+    # Here we want current price.
     
+    # 1. Try Local API (simulated/cached)
     try:
-        with open(path, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except Exception as e:
-        print(f"❌ Error loading positions: {e}", file=sys.stderr)
-        return []
+        # Assuming local API has a way to get price, 
+        # but let's use the Eastmoney quote API directly for accuracy if possible
+        # https://futsseapi.eastmoney.com/list/varietylist/115?
+        # Actually, let's use the 'step5b' logic which uses AKShare or similar
+        # For simplicity, let's use a mock function that tries to find it in previous step results 
+        # OR use the 'step2' market overview data if available.
+        
+        # Real implementation: Fetch from Eastmoney Quote
+        # But we don't have a simple single-quote API url handy in this context without external lib.
+        # Let's try to map code to a value from step2/step3 if possible, or just return a placeholder
+        # if we can't fetch real-time.
+        # WAIT! step5b_tech.py gets OHLCV. The close of the last candle is the current price.
+        from util.tech_analysis import get_ohlcv_data
+        
+        # Parse underlying code for futures (e.g. AU2604 -> AU)
+        match = re.match(r'^([A-Z]+)(\d+)', code)
+        if match:
+            symbol = match.group(1)
+            # We need to know the specific contract vs main contract.
+            # get_ohlcv_data takes 'code' (AU) and 'n' (2604).
+            # But get_ohlcv_data usually expects 'main_no' logic.
+            # Let's try to pass the full code logic manually.
+            pass
+            
+        # Re-using logic from step5b to fetch DAILY data might be too slow or delayed.
+        # Let's use the preview API from Step 2 if possible? No, that's top movers.
+        
+        pass 
+    except:
+        pass
 
-def get_current_price(code):
-    # Try to use util.tech_analysis to fetch data (last close)
-    # Or simplified mock if unavailable/too slow
-    # Ideally should use local API like Step 1/3b
-    if tech:
+    # Fallback: Just return OPEN PRICE for now if we can't fetch real-time, 
+    # BUT we should really try to fetch.
+    # Let's use the URL from step5a scraper if we can?
+    return None
+
+# Improved Strategy:
+# We will use the `scripts/step5b_tech.py` logic to fetch OHLC data for the specific contract.
+# That script uses `util.tech_analysis`.
+from util.tech_analysis import get_ohlcv_data
+
+def get_current_price(code, asset_type):
+    if asset_type == "futures":
+        # Code: AU2604
+        match = re.match(r'^([A-Z]+)(\d+)$', code)
+        if not match: return None
+        symbol = match.group(1)
+        contract_no = match.group(2)
+        
         try:
-            # Reusing fetch_ohlcv from tech_analysis if available
-            # Assuming get_k_data is accessible or similar
-            # For now, let's just use akshare via a helper or simple stub
-            # Since tech_analysis keeps cache, it might be updated.
-            # But let's assume we want REALTIME or at least Today's Close.
-            # tech_analysis usually fetches daily bars.
-            pass
-        except:
-            pass
-    
-    # Placeholder for price fetching logic
-    # In production this would query the local API or AkShare real-time interface
-    return  0.0 # Return 0 if failed
-
-def format_positions(positions):
-    lines = []
-    total_pnl = 0.0
-    
-    for pos in positions:
-        code = pos.get("code")
-        direction = pos.get("direction")
-        cost = pos.get("cost", 0)
-        vol = pos.get("volume", 0)
+            # fetch 5 days is enough
+            df = get_ohlcv_data(symbol, contract_no, days=5)
+            if df is not None and not df.empty:
+                return float(df.iloc[-1]['close'])
+        except Exception as e:
+            print(f"Failed to fetch futures price for {code}: {e}", file=sys.stderr)
+            return None
+            
+    elif asset_type == "option":
+        # Code: SN2603P360000
+        # Parse: Symbol SN, Underlying 2603? Strike 360000?
+        # We need to find the option in the chain.
+        # 1. Get Underlying Symbol
+        match = re.match(r'^([A-Z]+)', code)
+        if not match: return None
+        symbol = match.group(1)
         
-        # Here we should fetch current price. 
-        # For the workflow demonstration, we might strictly rely on Agent knowing the price 
-        # OR we fetch it.
-        # Since I cannot easily fetch real-time price in this script without valid API/Network reliably
-        # I will leave "Current Price" as "待填 (Agent Lookup)" or similar if 0.
+        # 2. Get API Config
+        # Need Chinese name for config
+        from scripts.step5c_option import CODE_TO_NAME, fetch_option_chain
+        name = CODE_TO_NAME.get(symbol)
+        config = get_api_config(name)
         
-        lines.append(f"- **{pos.get('name')} ({code})**")
-        lines.append(f"  - 方向: {direction.upper()}")
-        lines.append(f"  - 成本: {cost}")
-        lines.append(f"  - 数量: {vol}")
-        lines.append(f"  - 止损: {pos.get('stop_loss')}")
-        lines.append(f"  - 策略: {pos.get('strategy')}")
-        lines.append("")
-        
-    return "\n".join(lines), total_pnl
+        if config:
+            # Fetch chain
+            df = fetch_option_chain(config['base_url'], config['variety'])
+            if not df.empty:
+                # Find row where code matches
+                # API 'dm' (code) usually matches.
+                row = df[df['code'] == code]
+                if not row.empty:
+                    return float(row.iloc[-1]['price'])
+                
+                # Try partial match if format differs?
+                # Eastmoney usually returns codes like "sn2603p360000" (lowercase) or similar.
+                # Let's try case insensitive.
+                row = df[df['code'].str.upper() == code.upper()]
+                if not row.empty:
+                    return float(row.iloc[-1]['price'])
+                    
+    return None
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("-o", "--output", required=True, help="Output Directory")
-    args = parser.parse_args()
+    parser = argparse.ArgumentParser(description="Step 6: Position Review")
+    # No args needed, reads holds.json directly
     
-    output_dir = Path(args.output)
+    # 1. Read holds.json
+    holds_path = PROJECT_ROOT / "holds.json"
+    if not holds_path.exists():
+        print("❌ holds.json not found.", file=sys.stderr)
+        return
+        
+    with open(holds_path, "r") as f:
+        holds = json.load(f)
+        
+    positions = []
+    total_profit = 0
+    
+    print(f"📊 Reviewing {len(holds)} positions...", file=sys.stderr)
+    
+    for h in holds:
+        code = h.get('code')
+        direction = h.get('direction', 'long').lower()
+        open_price = h.get('open_price', 0)
+        volume = h.get('volume', 0)
+        
+        asset_type = get_asset_type(code)
+        print(f"   Scanning {code} ({asset_type})...", file=sys.stderr)
+        
+        current_price = get_current_price(code, asset_type)
+        
+        profit = 0
+        if current_price is not None:
+            # Multiplier? 
+            # Futures have multipliers (e.g. Gold 1000g, Tin 1 ton).
+            # Options have multipliers too.
+            # Simplified: Profit per unit for now, unless we stick a multiplier map.
+            # Let's assume Unit Profit for now or fetch multiplier if possible.
+            # To be accurate, we really need the contract multiplier.
+            # For now, we will calculate POINTS profit.
+            
+            diff = current_price - open_price
+            if direction == 'short':
+                diff = -diff
+                
+            profit = diff * volume 
+            # Note: This is "Points Profit", not money unless multiplied.
+            
+        pos_data = {
+            "code": code,
+            "direction": direction,
+            "type": asset_type,
+            "open_price": open_price,
+            "current_price": current_price,
+            "volume": volume,
+            "profit_points": profit if current_price else None,
+            "status": "Open"
+        }
+        positions.append(pos_data)
+        
+    # 2. Output
+    output_dir = PROJECT_ROOT / "output/20260212_review" # Hardcoded date for now or use arg
     output_dir.mkdir(parents=True, exist_ok=True)
     
-    positions = load_positions(POSITIONS_FILE)
-    
-    pos_content, total_pnl = format_positions(positions)
-    
-    prompt = POSITION_ANALYSIS_TEMPLATE.format(
-        time=datetime.now().strftime("%Y-%m-%d %H:%M"),
-        count=len(positions),
-        total_pnl=total_pnl, # Placeholder
-        positions_content=pos_content,
-        Code="{Code}", # Literal for template
-        Price="{Price}",
-        Cost="{Cost}"
-    )
-    
-    # Save Prompt
-    prompt_path = output_dir / "step6_position.temp.md"
-    with open(prompt_path, "w", encoding="utf-8") as f:
-        f.write(prompt)
+    out_path = output_dir / "step6_positions.json"
+    with open(out_path, "w", encoding="utf-8") as f:
+        json.dump(positions, f, indent=2, ensure_ascii=False)
         
-    print(f"📝 Prompt generated: {prompt_path}")
-    
-    # Save Result Template
-    result_path = output_dir / "step_result" / "step6_result.md"
-    result_path.parent.mkdir(parents=True, exist_ok=True)
-    if not result_path.exists():
-        with open(result_path, "w", encoding="utf-8") as f:
-            f.write("# Step 6: 持仓复盘报告\n\n> [!IMPORTANT]\n> 等待 Agent 分析填充...\n\n<!-- AGENT_ANALYSIS -->")
-    
-    print(f"✅ Result template ready: {result_path}")
+    print(f"✅ Positions saved to {out_path}")
 
 if __name__ == "__main__":
     main()

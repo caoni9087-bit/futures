@@ -110,8 +110,9 @@ python scripts/step0_global.py -o output/$(date +%Y%m%d)_review
 1. **数据获取**:
    - 脚本从 yfinance 获取行情数据。
 2. **生成提示词**: 脚本生成 `step0_agent_prompt.md`。
-3. **Agent分析**: **Agent (IDE)** 读取提示词文件，结合自身知识进行综合分析。
+3. **Agent分析 (Language: Chinese)**: **Agent (IDE)** 读取提示词文件，结合自身知识进行综合分析。
    - **注意**: 不使用 LLM API，完全依赖 Agent 自身能力。
+   - **语言**: 必须使用中文。
 4. **结果写入**: Agent 将分析结果直接填入 `step_result/step0_result.md` 的占位符区域 (`<!-- AGENT_ANALYSIS -->`)。
 
 ### 输出文件
@@ -129,7 +130,7 @@ output/YYYYMMDD_review/
 
 ### 分析框架
 
-Agent 分析需回答:
+Agent 分析需回答 (Language: Chinese):
 
 1. **全球宏观环境**: 美元/美债/VIX 综合定性 (如: 滞胀交易, 衰退交易)。
 2. **国内影响**: 对 有色/能源/贵金属/股指 的具体影响方向。
@@ -203,7 +204,7 @@ output/YYYYMMDD_review/
 
 ### 分析框架
 
-Agent 分析需回答:
+Agent 分析需回答 (Language: Chinese):
 
 1. **市场情绪判断**: 涨跌比、情绪倾向
 2. **板块强弱排名**: 强势/弱势板块
@@ -246,7 +247,7 @@ output/YYYYMMDD_review/
 
 ### 分析框架
 
-Agent 分析需回答:
+Agent 分析需回答 (Language: Chinese):
 
 1. **资金流向判断**: 流入/流出板块
 2. **板块轮动规律**: 当前轮动阶段
@@ -278,7 +279,7 @@ Agent 分析需回答:
 
    *输出*: `output/.../step4a_data.json`
 
-2. **Agent分析**:
+2. **Agent分析 (Language: Chinese)**:
    - 读取 `step4a_data.json`。
    - 分析新闻对特定品种的供需/情绪影响 (利多/利空)。
    - 重点关注: 突发变故、政策转向、不可抗力。
@@ -300,7 +301,7 @@ Agent 分析需回答:
 
    *输出*: `output/.../step4b_data.json` (含 MA/MACD/RSI/Bollinger/Volume 指标)
 
-2. **Agent分析**:
+2. **Agent分析 (Language: Chinese)**:
    - 读取 `step4b_data.json`。
    - 识别: 趋势共振、指标背离、关键位突破、量价异常。
    - 过滤: 剔除成交量极低或形态杂乱的品种。
@@ -322,7 +323,7 @@ Agent 分析需回答:
 
    *输出*: `output/.../step4c_data.json`
 
-2. **Agent分析**:
+2. **Agent分析 (Language: Chinese)**:
    - 读取 `step4c_data.json`。
    - **IV (波动率)**: >50% (卖权机会/顶部风险) vs <20% (买权机会/底部变盘)。
    - **PCR (成交量)**: 接近 0 (极度贪婪/诱多) vs >1.5 (极度恐慌/诱空)。
@@ -345,7 +346,7 @@ Agent 分析需回答:
 
    *输出*: `output/.../step4d_data.json` (含推文/微博内容)
 
-2. **Agent分析**:
+2. **Agent分析 (Language: Chinese)**:
    - 读取 `step4d_data.json`。
    - 对比 Twitter (海外叙事) 与 Weibo (国内情绪) 的异同。
    - 提取: 热门标签 (Tags)、一致性预期、反向指标 (如散户狂热)。
@@ -367,7 +368,7 @@ Agent 分析需回答:
 
    *输出*: `output/.../step4e_data.json`, `step4e_*.png`, `step4e_result.md` (自动生成)
 
-2. **Agent分析**:
+2. **Agent分析 (Language: Chinese)**:
    - 读取 `step4e_result.md` (脚本初稿) 和 `step4e_data.json`。
    - **结构判断**: 确认当前是 Accumulation (吸筹) 还是 Distribution (派发)。
    - **事件验证**: 检查关键事件 (Spring, UT, SOS, SOW) 的量价配合。
@@ -402,117 +403,184 @@ Agent 分析需回答:
 
 ---
 
-## Step 4: 具体品种分析 (Loop Workflow)
-
-**目标**: 对 Step 3 筛选出的高/中优先级品种进行逐一深度分析。
-
-**核心脚本**: `scripts/step4_main.py` (主控循环)
-
-**数据组织**: 每个品种的中间数据存放于 `output/.../step4/{CODE}/`，最终分析报告汇入 `step_result/`。
-
-**工作流**: 为每个目标品种执行以下子步骤 (Sub-steps):
-
-### 4a. 专项新闻分析 (EastMoney)
-
 ## Step 5: 具体品种分析 (Loop Workflow)
 
 **目标**: 对 Step 4 筛选出的高/中优先级品种进行逐一深度分析。
 
-**核心脚本**: `scripts/step5_main.py` (主控循环)
+**核心原则**: **Data First, Agent Analysis Second**.
 
-**数据组织**: 每个品种的中间数据存放于 `output/.../step5/{CODE}/`，最终分析报告汇入 `step_result/`。
+**工作流**: 为每个目标品种执行以下子步骤:
 
-**工作流**: 为每个目标品种执行以下子步骤 (Sub-steps):
+### Step 5a: 专项新闻分析 (EastMoney)
 
-### 5a. 专项新闻分析 (EastMoney)
+1. **获取数据**:
 
-- **功能**: 调用 `scrape-eastmoney-futures.js` 抓取东方财富期货吧数据。
-- **数据源**:
-  - **最新资讯**: 东方财富期货频道新闻。
-  - **库存数据**: 交易所或行业库存。
-  - **社区讨论**: 股吧热帖 (Title, Read/Reply)。
-- **输出结构**:
-  - **原始数据**: `output/.../step4/{CODE}/` (包含 news/ 文件夹, stock.md, blog.md, news.json)
-  - **分析报告**: `step_result/step4a_{CODE}_news_result.md` (由 Agent 汇总分析)
+   ```bash
+   python scripts/step5_main.py --code {CODE} --step 5a
+   ```
 
-### 4b. 专项技术分析
+   *说明*: 调用外部脚本 `/Users/daniel/Desktop/gy/article-generator/other-task/eastmoney-task/scrape-eastmoney-futures.js` 抓取新闻/库存/股吧数据。
+   *输出*: `output/.../step5/{CODE}/news.json`, `stock.md`, `blog.md`
 
-- **脚本**: `scripts/step4b_tech.py`
-- **功能**: 生成该品种的详细技术指标 (阻力/支撑/形态)。
-- **输出**: `output/.../step4/{CODE}/tech.json`
+2. **Agent分析 (Language: Chinese)**:
+   - 读取 `news.json` 和 `blog.md`。
+   - 判断该品种的**基本面供需** (库存变化) 和 **散户情绪** (股吧热度)。
 
-### 4c. 专项期权分析
-
-- **脚本**: `scripts/step4c_option.py`
-- **功能**: 分析该品种的期权链 (波动率微笑/最大痛点/Greeks)。
-- **输出**: `output/.../step4/{CODE}/option.json`
-
-### 4d. Polymarket 预测分析
-
-- **脚本**: `scripts/step4d_polymarket.py`
-- **功能**: 搜索关联的预测市场数据。
-- **输出**: `output/.../step4/{CODE}/poly.json`
-
-### 4e. 产业链与板块共振分析
-
-- **脚本**: `scripts/step4f_chain.py`
-- **功能**:
-  1. **板块共振**: 检查品种与其所属板块指数的涨跌一致性。
-  2. **产业链联动**: 分析上游/下游/替代品的比价与趋势。
-- **输出**: `output/.../step4/{CODE}/chain.json`
-
-### 4f. 单品种报告生成 (Agent模式)
-
-- **脚本**: `scripts/step4e_generate.py`
-- **功能**: 汇总各维度数据 (含News, Tech, Option, Poly, Chain) 并生成 `prompt.md`。
-- **Agent动作**:
-  1. Agent 读取 `output/.../step4/{CODE}/prompt.md`。
-  2. Agent 分析数据并编写 `output/.../step4/{CODE}/report.md`。
-- **输出**: `prompt.md` (脚本生成) -> `report.md` (Agent生成)
+3. **写入结果**:
+   - 填写 `output/.../step_result/step5a_{CODE}_news_result.md` (Language: Chinese)。
 
 ---
 
-**最终汇总**:
+### Step 5b: 专项技术分析
 
-- 脚本: `step5_main.py` 在循环结束后汇总所有单品种报告。
-- 输出: `step_result/step5_summary.md`
+1. **获取数据**:
+
+   ```bash
+   python scripts/step5_main.py --code {CODE} --step 5b
+   ```
+
+   *说明*: `scripts/step5b_tech.py` 生成详细技术指标 (MA, MACD, RSI, ATR, Bollinger)。
+   *输出*: `output/.../step5/{CODE}/tech.json`
+
+2. **Agent分析 (Language: Chinese)**:
+   - 读取 `tech.json`。
+   - 确认关键点位 (Support/Resistance)。
+   - 评估趋势强度与潜在反转信号。
+   - 计算盈亏比 (Risk/Reward)。
+
+3. **写入结果**:
+   - 填写 `output/.../step_result/step5b_{CODE}_tech_result.md` (Language: Chinese)。
+
+---
+
+### Step 5c: 专项期权分析
+
+1. **获取数据**:
+
+   ```bash
+   python scripts/step5_main.py --code {CODE} --step 5c
+   ```
+
+   *说明*: 分析波动率微笑、最大痛点、Greeks。
+   *输出*: `output/.../step5/{CODE}/option.json`
+
+2. **Agent分析 (Language: Chinese)**:
+   - 读取 `option.json`。
+   - 判断期权市场对未来价格的**预期分布**。
+
+---
+
+### Step 5d: Polymarket 预测分析
+
+1. **获取数据**:
+
+   ```bash
+   python scripts/step5_main.py --code {CODE} --step 5d
+   ```
+
+   *输出*: `output/.../step5/{CODE}/poly.json`
+
+   ```bash
+   python scripts/step5d_polymarket.py --code {CODE} --output output/.../step5/{CODE}
+   ```
+
+   *输出*: `poly.json`
+
+2. **Agent分析 (Language: Chinese)**:
+   - 寻找与该品种高度相关的预测合约。
+   - **注意**: Polymarket 价格基于美元 (USD)，国内期货基于人民币 (RMB)。
+   - **禁止混淆**: 严禁直接对比数值 (如 $6000 vs ¥1000)，必须进行汇率换算后再对比涨幅空间。
+
+---
+
+### Step 5e: 产业链与板块共振
+
+1. **获取数据**:
+
+   ```bash
+   python scripts/step5f_chain.py --code {CODE} --output output/.../step5/{CODE}
+   ```
+
+   *输出*: `chain.json`
+
+2. **Agent分析 (Language: Chinese)**:
+   - 确认 **板块共振** (Index Correlation)。
+   - 产业链传导 (Upstream/Downstream) 验证。
+
+---
+
+### Step 5f: 单品种终极报告 (Agent Generate)
+
+**目标**: 汇总以上所有子步骤数据，生成该品种的最终分析报告。
+
+1. **准备数据**:
+
+   ```bash
+   python scripts/step5e_generate.py --code {CODE} --output output/.../step5/{CODE}
+   ```
+
+   *功能*: 汇总所有 JSON 数据，生成 `prompt.md`。
+
+2. **Agent分析 & 写作 (Language: Chinese)**:
+   - 读取 `prompt.md`。
+   - 综合判断: 给出 **最终多空方向** (Direction) 和 **置信度** (Confidence)。
+   - 编写报告: `output/.../step_result/step5_{CODE}_result.md` (Language: Chinese)。
+
+---
+
+## Step 5 Summary: 汇总报告
+
+最后，`step5_main.py` 会调用汇总脚本:
+
+```bash
+python scripts/step5_summary.py --dir output/...
+```
+
+**输出**: `step_result/step5_summary.md` (包含所有分析过品种的摘要表格)。
 
 ---
 
 ## Step 6: 持仓复盘
 
-**目标**: 由 Agent 复盘当前持仓盈亏与风险
+**目标**: 每日检视持仓盈亏与风险。
 
-**脚本**: `scripts/step6_position.py`
+1. **获取与处理持仓数据**:
+   - **输入**: 读取根目录下的 `holds.json` (包含 code, direction, open_price, volume)。
+   - **处理**: 遍历每个持仓品种：
+     - **期货**: 调用本地行情 API 获取最新 `current_price`。
+     - **期权**: 调用东方财富/本地期权 API 获取最新 `current_price`。
+     - **计算**: `current_profit` = (Current - Open) *Volume* Direction (Long=1, Short=-1)。
+   - **运行**:
 
-**输出**: `step6_result.md`
+     ```bash
+     python scripts/step6_position.py
+     ```
+
+   - **输出**: `output/.../step6_positions.json` (包含原始字段 + current_price, current_profit)。
+
+2. **Agent分析 (Language: Chinese)**:
+   - 读取 `step6_data.json`。
+   - 对照 Step 5 的最新结论。
+   - 决策: **止损 (Stop Loss)** / **止盈 (Take Profit)** / **持仓 (Hold)** / **加仓 (Add)**。
+
+3. **写入结果**:
+   - 生成 `output/.../step_result/step6_result.md`。
 
 ---
 
-## Step 7: 交易计划
+## Step 7: 交易计划 (Action Plan)
 
-**目标**: 由 Agent 制定具体可执行的交易计划
+**目标**: 制定明日的具体操作计划。
 
-### 必须包含
+1. **获取数据**:
+   - 依赖 Step 5 (新机会) 和 Step 6 (旧持仓) 的分析结果。
 
-#### 1. 操作条件 (入场信号)
+2. **Agent分析 (Language: Chinese)**:
+   - 制定严格的 **If-Then** 计划。
+   - 明确 **入场位**、**止损位**、**仓位大小**。
 
-- 触发价位
-- 确认信号 (如: 突破后回踩确认)
-- 时间窗口
-
-#### 2. 排除条件 (不操作情况)
-
-- 低开幅度限制 (如: 低开超过1%不追空)
-- 跳空缺口限制
-- 波动率异常 (如: 振幅超5%观望)
-- 重大数据发布前后
-
-#### 3. 仓位与风控
-
-- 初始仓位
-- 止损价位与最大亏损
-- 止盈目标
+3. **写入结果**:
+   - 生成 `output/.../step_result/step7_result.md`。
 
 ### 计划模板
 
