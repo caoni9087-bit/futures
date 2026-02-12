@@ -654,6 +654,42 @@ python scripts/step5_summary.py --dir output/...
 
 ---
 
+## Step 8: 品种分析仪表盘 (Analysis Dashboard)
+
+**目标**: 将 Step 5 的多维度分析数据可视化，为每个品种生成深度分析面板。
+**注意**: 本涵盖仅展示**分析数据** (Analysis Data)，**不包含** 持仓复盘 (Step 6) 和 交易计划 (Step 7)。
+
+**核心规则**:
+
+1. **全中文展示**: 仪表盘的所有标题、标签、说明必须使用中文。
+2. **威科夫分析 (Wyckoff)**: 必须展示该品种的 Wyckoff 阶段图 (PNG) 及分析报告摘要。
+3. **预测市场 (Polymarket)**: 必须展示与该标的相关的预测市场数据 (如 Gold 对应 Polymarket 上的 Inflation/Rate/Geopolitics)。
+4. **相关新闻 (News)**: 聚合展示该品种的核心利多/利空新闻。
+
+5. **获取数据**:
+   - 读取 `step5` 目录下的所有子文件夹 (各品种数据)。
+   - 聚合内容:
+     - **News**: 情绪评分与摘要。
+     - **Tech**: 关键指标 (MACD, MA, RSI) 与信号。
+     - **Option**: IV, PCR, Volatility Surface。
+     - **Chain**: 板块共振与产业链地位。
+     - **Polymarket/Wyckoff**: 如果 Step 5 目录中未包含，需从 `step_result` 目录索引相关文件 (`step4e_wyckoff`, `step5d_poly`).
+
+6. **生成页面**:
+   - 脚本: `python scripts/step8_dashboard.py`
+   - 输出: `output/.../dashboard.html`
+
+7. **展示内容**:
+   - **Analysis Card**: 综合评分与多空方向。
+   - **Data Visuals**:
+     - 价格趋势与均线 (Price vs MAs).
+     - 期权情绪仪表盘 (Sentiment Gauge).
+     - 关键新闻列表 (Highlighted News).
+     - 预测市场概率 (Prediction Market Odds).
+     - 威科夫形态图 (Wyckoff Chart).
+
+---
+
 ## 文件结构
 
 ```text
@@ -674,7 +710,8 @@ futures/
 │   ├── step5f_chain.py      # 产业链分析
 │   ├── step5d_polymarket.py # Polymarket情绪
 │   ├── step6_position.py    # 持仓复盘
-│   └── step7_plan.py        # 交易计划
+│   ├── step7_plan.py        # 交易计划
+│   └── step8_dashboard.py   # 仪表盘生成 [NEW]
 └── output/
     └── YYYYMMDD_review/
         ├── step0_data.json
@@ -684,6 +721,7 @@ futures/
         ├── step2_result.md
         ├── step3_result.md
         ├── step4_result.md
+        ├── dashboard.html   # [NEW]
         └── ...
 ```
 
@@ -701,3 +739,4 @@ futures/
 | 15:50-16:30 | Step 5 具体品种分析          |
 | 20:00-20:30 | Step 6 持仓复盘              |
 | 20:30-21:00 | Step 7 交易计划              |
+| 21:00-21:10 | Step 8 生成分析仪表盘        |
