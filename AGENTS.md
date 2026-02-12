@@ -740,3 +740,35 @@ futures/
 | 20:00-20:30 | Step 6 持仓复盘              |
 | 20:30-21:00 | Step 7 交易计划              |
 | 21:00-21:10 | Step 8 生成分析仪表盘        |
+
+---
+
+## 单品种深度复盘模式 (Single Goods Review)
+
+**场景**: 用户指定某个具体品种 (如 `BU`)，系统从宏观到微观进行全链路分析，跳过筛选步骤 (Step 4) 和持仓复盘 (Step 6)。
+
+**输入**:
+
+- `CODE`: 标的代码 (e.g., BU, RB, TA)
+
+**流程**:
+
+1. **Step 0-3 (Macro/Sector)**: 运行全量宏观与板块分析，获取大环境背景。
+2. **Step 5 (Analysis)**: 针对指定 `CODE` 运行全维度分析 (News, Tech, Option, Chain, Poly)。
+3. **Step 7 (Plan)**: 生成该品种的交易计划。
+4. **Step 8 (Report)**: 生成单品种深度研报 (HTML)。
+
+**跳过**:
+
+- Step 4 (筛选): 直接指定目标，无需筛选。
+- Step 6 (持仓): 纯分析模式，不涉及现有持仓检查。
+
+**执行命令**:
+
+```bash
+python scripts/run_single.py --code BU
+```
+
+**输出**:
+
+- `output/.../step_result/{CODE}_detailed_report.html`

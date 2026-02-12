@@ -50,17 +50,29 @@ def image_to_base64(path):
             return base64.b64encode(image_file.read()).decode('utf-8')
     return None
 
-def generate_dashboard(output_dir):
+def generate_dashboard(output_dir, target_code=None):
     step5_dir = output_dir / "step5"
     step_result_dir = output_dir / "step_result"
     
     # 1. Load Data
     analyzed_codes = []
-    if step5_dir.exists():
-        for d in step5_dir.iterdir():
-            if d.is_dir() and (d / "tech.json").exists():
-                analyzed_codes.append(d.name)
+    
+    if target_code:
+        # Single Code Mode
+        code = target_code.upper()
+        if (step5_dir / code / "tech.json").exists():
+            analyzed_codes.append(code)
+    else:
+        # Batch Mode
+        if step5_dir.exists():
+            for d in step5_dir.iterdir():
+                if d.is_dir() and (d / "tech.json").exists():
+                    analyzed_codes.append(d.name)
                 
+    if not analyzed_codes:
+        print(f"⚠️ No analyzed data found in {step5_dir}")
+        return
+
     # 2. Build HTML
     html_content = f"""
     <!DOCTYPE html>
@@ -68,7 +80,7 @@ def generate_dashboard(output_dir):
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>期货深度分析仪表盘 - {datetime.now().strftime('%Y-%m-%d')}</title>
+        <title>{f'{target_code} 深度分析报告' if target_code else '期货深度分析仪表盘'} - {datetime.now().strftime('%Y-%m-%d')}</title>
         <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
         <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
         <style>
@@ -90,9 +102,9 @@ def generate_dashboard(output_dir):
     <div class="container-fluid py-4">
         <div class="row mb-4">
             <div class="col-12">
-                <h2 class="mb-3">📊 期货深度分析仪表盘 <span class="text-muted fs-5">{datetime.now().strftime('%Y-%m-%d')}</span></h2>
+                <h2 class="mb-3">📊 {f'{target_code} 深度分析报告' if target_code else '期货深度分析仪表盘'} <span class="text-muted fs-5">{datetime.now().strftime('%Y-%m-%d')}</span></h2>
                 <div class="alert alert-secondary border-0 bg-white shadow-sm">
-                    <strong>说明:</strong> 本页面展示 Step 5 深度分析数据 (包含技术面、期权情绪、预测市场及威科夫分析)。不包含具体交易持仓。
+                    <strong>说明:</strong> 本页面展示 Step 5 深度分析数据 (包含技术面、期权情绪、预测市场及威科夫分析)。
                 </div>
             </div>
         </div>
@@ -297,15 +309,20 @@ def generate_dashboard(output_dir):
     </html>
     """
     
-    out_path = output_dir / "dashboard.html"
+    if target_code:
+        out_path = step_result_dir / f"{target_code}_detailed_report.html"
+    else:
+        out_path = output_dir / "dashboard.html"
+        
     with open(out_path, "w", encoding="utf-8") as f:
         f.write(html_content)
         
-    print(f"✅ Analysis Dashboard (Chinese) generated: {out_path}")
+    print(f"✅ Analysis Dashboard ({'Single' if target_code else 'Full'}) generated: {out_path}")
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--dir", default="output/20260212_review")
+    parser.add_argument("--code", help="Generate report for specific code only")
     args = parser.parse_args()
     
-    generate_dashboard(PROJECT_ROOT / args.dir)
+    generate_dashboard(PROJECT_ROOT / args.dir, args.code)

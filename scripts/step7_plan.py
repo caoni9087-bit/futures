@@ -34,6 +34,7 @@ def load_json(path):
 def main():
     parser = argparse.ArgumentParser(description="Step 7: Trading Plan")
     parser.add_argument("--dir", help="Review output directory", default="output/20260212_review")
+    parser.add_argument("--code", help="Generate plan for specific code only")
     args = parser.parse_args()
     
     output_dir = PROJECT_ROOT / args.dir
@@ -48,10 +49,18 @@ def main():
     # 2. Load Analyzed Contracts (Step 5)
     step5_dir = output_dir / "step5"
     analyzed_codes = []
-    if step5_dir.exists():
-        for d in step5_dir.iterdir():
-            if d.is_dir() and (d / "analysis.json").exists():
-                analyzed_codes.append(d.name)
+    
+    if args.code:
+        # Single Code Mode
+        code = args.code.upper()
+        if (step5_dir / code / "analysis.json").exists():
+            analyzed_codes.append(code)
+    else:
+        # Batch Mode
+        if step5_dir.exists():
+            for d in step5_dir.iterdir():
+                if d.is_dir() and (d / "analysis.json").exists():
+                    analyzed_codes.append(d.name)
                 
     print(f"📋 Generating Plan for {len(analyzed_codes)} contracts...", file=sys.stderr)
     
@@ -143,7 +152,11 @@ def main():
         lines.append("")
 
     # Save
-    out_path = step_result_dir / "step7_result.md"
+    if args.code:
+        out_path = step_result_dir / f"step7_{args.code.upper()}_result.md"
+    else:
+        out_path = step_result_dir / "step7_result.md"
+        
     with open(out_path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
         
