@@ -40,11 +40,14 @@ def run_command(cmd, cwd=PROJECT_ROOT):
 def main():
     parser = argparse.ArgumentParser(description="Run Single Goods Review Workflow")
     parser.add_argument("--code", required=True, help="Target contract code (e.g., BU, RB)")
-    parser.add_argument("--output", default=f"output/{datetime.now().strftime('%Y%m%d')}_review", help="Output directory")
+    parser.add_argument("--output", default=None, help="Output directory (default: output/YYYYMMDD_review_CODE)")
     args = parser.parse_args()
     
     code = args.code.upper()
-    output_dir = Path(args.output)
+    if args.output:
+        output_dir = Path(args.output)
+    else:
+        output_dir = Path(f"output/{datetime.now().strftime('%Y%m%d')}_review_{code}")
     
     print(f"🔥 Starting Single Goods Review for [{code}]...")
     print(f"📂 Output Directory: {output_dir}")
@@ -80,30 +83,34 @@ def main():
     else:
         print("✅ Step 3 (Sector) already exists.")
 
-    # Step 4d: Social Sentiment
-    if not (step_result_dir / "step4d_result.md").exists():
-        print("\n--- Step 4d: Social Sentiment ---")
-        if not run_command(f"{sys.executable} scripts/step4d_social.py --output {output_dir}"):
-            print("⚠️ Step 4d Failed, but continuing...")
-    else:
-        print("✅ Step 4d (Social) already exists.")
+    # Step 4: Social Sentiment
+    # Always run Social Sentiment to get fresh data (Twitter/Weibo is real-time)
+    print("\n--- Step 4: Social Sentiment ---")
+    if not run_command(f"{sys.executable} scripts/step4_social.py --output {output_dir}"):
+        print("⚠️ Step 4 Failed, but continuing...")
+
+    # Step 4e: Wyckoff Analysis
+    # Analyzes price action structure and generates charts
+    print(f"\n--- Step 4e: Wyckoff Technical Analysis for {code} ---")
+    if not run_command(f"{sys.executable} scripts/step4e_wyckoff.py {code} --output {output_dir}"):
+        print("⚠️ Step 4e Wyckoff Analysis Failed, but continuing...")
     
     # Step 5: Specific Analysis
     print(f"\n--- Step 5: Deep Analysis for {code} ---")
     
     # Run all Step 5 substeps via step5_main.py
-    # step5_main.py handles 5a (news), 5b (tech), 5c (option), 5d (polymarket), 5e (chain), 5f (generate)
     if not run_command(f"{sys.executable} scripts/step5_main.py --dir {output_dir} --codes {code}"):
         print("❌ Step 5 Analysis Failed")
         return
 
-    # Step 7: Trading Plan (Single Code)
-    print(f"\n--- Step 7: Trading Plan for {code} ---")
-    run_command(f"{sys.executable} scripts/step7_plan.py --dir {output_dir} --code {code}")
+    # Step 6: LLM Deep Analysis (Core Intelligence)
+    print(f"\n--- Step 6: LLM Deep Analysis for {code} ---")
+    if not run_command(f"{sys.executable} scripts/step6_llm_analyst.py --dir {output_dir} --code {code}"):
+        print("⚠️ Step 6 LLM Generation Failed (Check OpenAI Key?), continuing with partial data...")
 
-    # Step 8: Dashboard (Single Code)
-    print(f"\n--- Step 8: Dashboard Report for {code} ---")
-    run_command(f"{sys.executable} scripts/step8_dashboard.py --dir {output_dir} --code {code}")
+    # Step 7: Dashboard (Single Code)
+    print(f"\n--- Step 7: Dashboard Report for {code} ---")
+    run_command(f"{sys.executable} scripts/step7_dashboard.py --dir {output_dir} --code {code}")
     
     print(f"\n✅ Single Goods Review for [{code}] Complete!")
     print(f"👉 Report: {output_dir}/step_result/{code}_detailed_report.html")

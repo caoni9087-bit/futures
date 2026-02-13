@@ -22,6 +22,8 @@ SCRIPT_DIR = Path(__file__).parent
 PROJECT_ROOT = SCRIPT_DIR.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
+from util.llm_client import LLMClient
+
 def load_polymarket_data(base_dir):
     """从 Step 0 生成的 JSON 文件加载 Polymarket 数据"""
     json_path = Path(base_dir) / "data" / "step1_polymarket.json"
@@ -137,89 +139,73 @@ def main():
         target_code = POLY_MAP.get(args.code, args.code)
         
         # 2. Agent-Based Analysis Preparation
-        # We don't call LLM here directly. We prepare the data for the Agent to analyze.
-        print(f"🤖 Preparing Agent analysis data for {args.name} ({target_code})...", file=sys.stderr)
+        # We prepare the data and call LLM directly.
+        print(f"🤖 Step 5d: 调用 LLM 分析 Polymarket 信号 for {args.name} ({target_code})...", file=sys.stderr)
         
-        # Prepare data for LLM
-        all_items_text = []
-        for key, item in analysis.items():
-            item_text = f"Item: {item.get('name', 'Unknown')}\nSignals: {item.get('signals', [])}\nStrategies: {item.get('strategies', [])}\nDetails: {item.get('content', '')}"
-            all_items_text.append(item_text)
-            
-        if not all_items_text and raw_text:
-             all_items_text.append(f"Raw Email Body (Partial): {raw_text[:3000]}")
-
         # Construct Prompt content
         prompt_content = f"""
-You are an expert crypto-market and prediction market analyst (Smart Money Hunter).
-I have extracted the following market intelligence from a Polymarket email.
-Your task is to identify "Smart Money" and "Insider Signals" relevant to "{args.name}" (Code: {target_code}) and provide a deep-dive analysis.
+你是一位加密货币和预测市场分析师 (Smart Money Hunter)。
+我已从 Polymarket 邮件中提取了以下市场情报。
+你的任务是识别与 "{args.name}" (代码: {target_code}) 相关的 "Smart Money" 和 "内幕信号"，并提供深度分析。
 
-Target Commodity: {args.name}
-Related Keywords: {target_code}, {args.name}, related commodities or economic events.
+目标品种: {args.name}
+相关关键词: {target_code}, {args.name}
 
-Extracted Market Items:
+提取的市场项目:
 {json.dumps(analysis, ensure_ascii=False, indent=2)}
 
-Please analyze the data and provide a report in the following format:
+请用中文分析数据并提供以下格式的报告:
 
-### **1. Core Strategy Summary**
-*   **Fund Flow**: Describe the "Smart Money" positioning (e.g., Insider money is piling into extreme long calls...).
-*   **Logic**: Explain the reasoning (e.g., Follow order book imbalances > 3x).
+### 1. 核心策略摘要
+- **资金流向**: 描述 Smart Money 的布局方向
+- **逻辑**: 解释背后的推理
 
-### **2. Specific Trade Recommendations (Focus on {args.name})**
-*   **Market Signal**: (e.g., Extreme Bearish / Long Gamma)
-*   **Signal Details**: Cite specific data points like "Sell Wall of $10M" or "Buy Imbalance 31x".
-*   **Actionable Advice**:
-    *   **Strategy**: (e.g., Short Volatility / Buy 'Yes')
-    *   **Specific Targets**: (e.g., Buy 'No' on $10k Gold).
+### 2. 具体交易建议 (聚焦 {args.name})
+- **市场信号**: (如极度看空/看多)
+- **信号详情**: 引用具体数据点
+- **可操作建议**: 具体策略和目标
 
-### **3. Summary Table**
-| Asset | Contract | Signal Strength | Direction | Action |
+### 3. 汇总表
+| 资产 | 合约 | 信号强度 | 方向 | 操作 |
 | --- | --- | --- | --- | --- |
 | {args.name} | ... | ... | ... | ... |
 
-**Risk Warning**:
-Mention that Polymarket data differs from CME liquidity and should be used as a sentiment/insider radar.
+**风险提示**: Polymarket 数据与 CME 流动性不同，应作为情绪/内幕雷达使用。
 
-**Tone**: Professional, Insightful, "Smart Money" focused. Use emojis (🔴, 🟢, ⚠️) for visual hierarchy.
+**语气**: 专业、洞察、聚焦 Smart Money。使用 emoji (🔴, 🟢, ⚠️) 来增强可读性。
 """
-        # Save prompt file
-        # Folder Structure: output/review/step4/{CODE}/
-        goods_dir = Path(args.base_dir) / "step5" / args.code
-        goods_dir.mkdir(parents=True, exist_ok=True)
-        
-        prompt_path = goods_dir / "poly_prompt.md"
-        with open(prompt_path, "w", encoding="utf-8") as f:
-            f.write(prompt_content)
-        print(f"   📝 Saved Agent prompt to {prompt_path}", file=sys.stderr)
 
-        # Content for the report is just a placeholder or the fallback structured data if available
-        if analysis and target_code in analysis:
+        # Call LLM
+        llm_analysis = None
+        try:
+            messages = [
+                {"role": "system", "content": "你是一位专注于预测市场的 Smart Money 分析师，输出语言为中文，格式为 Markdown。"},
+                {"role": "user", "content": prompt_content}
+            ]
+            client = LLMClient()
+            llm_analysis = client.chat(messages=messages, max_tokens=8000)
+            if llm_analysis:
+                print(f"   ✅ Step 5d: LLM 分析完成 for {target_code}", file=sys.stderr)
+        except Exception as e:
+            print(f"   ⚠️ Step 5d LLM 分析失败: {e}", file=sys.stderr)
+
+        # Build content with LLM result
+        if llm_analysis:
+            content = llm_analysis
+        elif analysis and target_code in analysis:
             item = analysis[target_code]
-            content = f"""### {item.get('name', target_code)} (Rule-Based)
+            content = f"""### {item.get('name', target_code)} (规则分析)
 * **市场信号**: {item.get('signal', 'N/A')}
 * **操作建议**: {item.get('strategy', 'N/A')}
 
 {item.get('content', '')}
-
-<!-- AGENT_ANALYSIS_START -->
-<!-- Please run the Agent on {prompt_path} and paste result here -->
-<!-- AGENT_ANALYSIS_END -->
 """
         else:
-            content = f"""
-No direct rule-based match found.
-
-<!-- AGENT_ANALYSIS_START -->
-<!-- Please run the Agent on {prompt_path} and paste result here -->
-<!-- AGENT_ANALYSIS_END -->
-"""
+            content = "_LLM分析未能完成，无规则匹配数据_"
     else:
         print("⚠️ No email data available.", file=sys.stderr)
 
     # 3. Save Raw Data
-    # Folder Structure: output/review/step4/{CODE}/
     goods_dir = Path(args.base_dir) / "step5" / args.code
     goods_dir.mkdir(parents=True, exist_ok=True)
     
@@ -230,7 +216,7 @@ No direct rule-based match found.
         "name": args.name,
         "email_date": email_date,
         "found_content": bool(content),
-        "raw_content": content # 只保存提取出的部分
+        "raw_content": content
     }
     
     json_path = goods_dir / "poly.json"
@@ -247,16 +233,10 @@ No direct rule-based match found.
     if content:
         print(f"   ✅ Found Polymarket signals for {args.name}", file=sys.stderr)
         
-        # 生成报告
         report = f"""# {args.name} ({args.code}) Polymarket 预测分析
 
 ## 核心信号
 {content}
-
-## 交易建议
-(基于上述信号的自动建议或人工判断)
-- 若出现 **买方失衡** (Buy Imbalance) -> 关注 **多头** 机会
-- 若出现 **卖单压顶** (Sell Wall) -> 关注 **空头/阻力** 机会
 
 ---
 *数据来源: 邮件监控 ({email_date})*

@@ -105,8 +105,8 @@ def main():
         # 5f. Chain Analysis
         run("5f", "step5f_chain.py")
         
-        # 5e. Generate Report
-        run("5e", "step5e_generate.py")
+        # 5e. Generate Report (REMOVED: Old Agent Prompt Gen)
+        # run("5e", "step5e_generate.py")
 
     print("\n✅ Step 5 Batch Analysis Complete.", file=sys.stderr)
 

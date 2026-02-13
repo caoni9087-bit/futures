@@ -19,6 +19,8 @@ file_path = Path(__file__).resolve()
 project_root = file_path.parent.parent
 sys.path.append(str(project_root))
 
+from util.llm_client import LLMClient
+
 # yfinance 数据源
 try:
     import yfinance as yf
@@ -520,7 +522,45 @@ def save_agent_prompt(data, output_dir):
         
     return str(filepath)
 
-def generate_final_markdown(data, output_dir):
+def call_llm_analysis_step0(data):
+    """调用LLM进行全球宏观综合分析"""
+    # 准备数据摘要
+    macro_lines = []
+    sort_order = ["DXY", "US10Y", "VIX", "GOLD", "SILVER", "WTI", "COPPER", "A50_ETF", "SPX", "USDCNY"]
+    for key in sort_order:
+        item = data.get("data", {}).get(key)
+        if not item or "error" in item:
+            continue
+        name = item.get("name", key)
+        price = item.get("latest", {}).get("close", 0)
+        daily = item.get("change_pct", 0)
+        trend20 = item.get("change_20d_pct", 0)
+        macro_lines.append(f"- {name} ({key}): {price} (日 {daily:+.2f}%, 20日 {trend20:+.2f}%)")
+    macro_data_str = "\n".join(macro_lines)
+
+    prompt = GLOBAL_MACRO_PROMPT.format(
+        date=data.get("target_date"),
+        macro_data=macro_data_str,
+    )
+
+    messages = [
+        {"role": "system", "content": "你是一位以 Wyckoff 理论为核心的全球宏观对冲基金经理，输出语言为中文，格式为 Markdown。"},
+        {"role": "user", "content": prompt}
+    ]
+
+    try:
+        print("🤖 Step 0: 调用 LLM 进行全球宏观分析...", file=sys.stderr)
+        client = LLMClient()
+        result = client.chat(messages=messages, max_tokens=8000)
+        if result:
+            print("✅ Step 0: LLM 分析完成", file=sys.stderr)
+            return result
+    except Exception as e:
+        print(f"⚠️ Step 0 LLM 分析失败: {e}", file=sys.stderr)
+    return None
+
+
+def generate_final_markdown(data, output_dir, llm_analysis=None):
     """生成最终的step0分析结果markdown"""
     output_dir = Path(output_dir)
     
@@ -556,7 +596,6 @@ def generate_final_markdown(data, output_dir):
             change = item.get("change_pct", 0)
             change_20d = item.get("change_20d_pct", 0)
             
-            # 添加涨跌颜色标记
             change_str = f"+{change:.2f}%" if change > 0 else f"{change:.2f}%"
             change_20d_str = f"+{change_20d:.2f}%" if change_20d > 0 else f"{change_20d:.2f}%"
             
@@ -580,47 +619,23 @@ def generate_final_markdown(data, output_dir):
         "",
         "---",
         "",
-        "## 🎯 综合分析 (待Agent填写)",
-        "",
-        "<!-- AGENT_ANALYSIS_START -->",
-        "",
-        "### 1. 全球宏观环境判断",
-        "",
-        "_请根据 step0_agent_prompt.md 内容填写_",
-        "",
-        "### 2. 对国内期货市场影响",
-        "",
-        "| 板块 | 影响方向 | 核心逻辑 |",
-        "|------|----------|----------|",
-        "| 有色金属 | | |",
-        "| 能源化工 | | |",
-        "| 贵金属 | | |",
-        "| 农产品 | | |",
-        "| 股指期货 | | |",
-        "",
-        "### 3. 今日关注要点",
-        "",
-        "1. ",
-        "2. ",
-        "3. ",
-        "",
-        "<!-- AGENT_ANALYSIS_END -->",
-        "",
-        "---",
-        "",
     ])
     
-    lines.extend([
-        "## 📁 各指数分析文件",
-        "",
-        "以下临时文件包含各指数的LLM分析提示词，作为分析依据：",
-        "",
-    ])
-    
-    # 列出临时文件
-    temp_files = list(output_dir.glob("index-*.temp.md"))
-    for tf in sorted(temp_files):
-        lines.append(f"- [{tf.name}]({tf.name})")
+    # 插入LLM分析结果
+    if llm_analysis:
+        lines.extend([
+            "## 🎯 综合分析",
+            "",
+            llm_analysis,
+            "",
+        ])
+    else:
+        lines.extend([
+            "## 🎯 综合分析 (LLM分析失败)",
+            "",
+            "_LLM分析未能完成，请检查API配置_",
+            "",
+        ])
     
     # 确保step_result目录存在
     result_dir = output_dir / "step_result"
@@ -705,20 +720,13 @@ def fetch_global_data(target_date=None, output_dir=None):
             
 
             
-        # 如果指定了输出目录，生成LLM提示词文件
+        # 如果指定了输出目录，调用LLM分析并生成结果文件
         if output_dir:
-            # 1. 生成综合Agent Prompt
-            result["prompt_file"] = save_agent_prompt(result, output_dir)
+            # 1. 调用LLM进行综合分析
+            llm_analysis = call_llm_analysis_step0(result)
             
-            # 2. 生成单个指数分析Prompt (保持原有逻辑)
-            for key, data in result["data"].items():
-                prompt = generate_index_prompt(key, data)
-                if prompt:
-                    filepath = save_index_prompt(output_dir, key, data.get("name", key), prompt)
-                    result["temp_files"].append(filepath)
-            
-            # 3. 生成最终结果文件
-            result["result_file"] = generate_final_markdown(result, output_dir)
+            # 2. 生成最终结果文件（包含LLM分析）
+            result["result_file"] = generate_final_markdown(result, output_dir, llm_analysis=llm_analysis)
         
     finally:
         conn.close()

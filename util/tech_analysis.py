@@ -18,114 +18,161 @@ from typing import Dict, List, Optional, Tuple
 
 # API Configuration
 API_BASE = "http://127.0.0.1:8000/polls"
-TIMEOUT = 60
+TIMEOUT = 5
+
+try:
+    import akshare as ak
+    HAS_AKSHARE = True
+except ImportError:
+    HAS_AKSHARE = False
+    print("⚠️ akshare not found. Fallback disabled.", file=sys.stderr)
 
 # ==================== DATA FETCHING ====================
 
 def get_all_main_contracts() -> List[Dict]:
     """
-    Get all main contracts from local API
-    API: GET /polls/good/list
-    Returns: [{"name": "铜", "code": "CU", "main_no": "2603"}, ...]
+    Get all main contracts from local API, or fallback to Akshare
     """
+    # 1. Try Local API
     try:
         resp = requests.get(f"{API_BASE}/good/list", timeout=TIMEOUT)
         resp.raise_for_status()
-        data = resp.json()
+        try:
+            data = resp.json()
+        except Exception as je:
+            print(f"⚠️ Local API returned non-JSON: {je}", file=sys.stderr)
+            raise ValueError("Invalid JSON response from server")
         
         contracts = []
         for item in data:
             code = item.get("code", "")
             main_no = item.get("main_no", "")
             name = item.get("name", "")
-            
-            # Build full contract code (e.g., CU2603)
             if main_no.lower().startswith(code.lower()):
-                full_code = main_no  # Already like "a2605"
+                full_code = main_no
             else:
-                full_code = f"{code}{main_no}"  # Combine like "CU2603"
-            
+                full_code = f"{code}{main_no}"
             contracts.append({
                 "code": code.upper(),
                 "name": name,
                 "main_no": main_no,
                 "full_code": full_code
             })
-        
-        print(f"获取到 {len(contracts)} 个主力合约", file=sys.stderr)
+        print(f"✅ Local API: Found {len(contracts)} contracts", file=sys.stderr)
         return contracts
     except Exception as e:
-        print(f"获取合约列表失败: {e}", file=sys.stderr)
-        return []
+        print(f"⚠️ Local API failed: {e}. Trying Akshare...", file=sys.stderr)
 
+    # 2. Key Fallback: Akshare
+    if HAS_AKSHARE:
+        try:
+            # Fallback for checking specific code if passed? 
+            # Actually, getting *all* is heavy. We usually just need to validate one.
+            # But the signature asks for all.
+            # Let's return a "Dynamic Fallback" list if we can't fetch all easily.
+            # For this specific task, we really just need to support the code we are analyzing.
+            # But let's try to get Sina main contracts.
+            df = ak.futures_display_main_sina()
+            contracts = []
+            for _, row in df.iterrows():
+                # symbol usually like 'V0' or 'P0' -> we need 'V' or 'P'
+                # row keys: symbol, name, exchange
+                # actually sina returns symbol like 'MA0', 'TA0'.
+                symbol = row['symbol']
+                name = row['name']
+                if symbol.endswith('0'):
+                    code = symbol[:-1].upper()
+                    # We need the specific main contract (e.g. 2505)
+                    # Use get_main_sub logic or just minimal info
+                    # Getting exact main_no for ALL is too slow here.
+                    # We will return minimal info and let get_ohlcv_data handle resolution.
+                    pass
+            print("⚠️ Akshare 'get_all' is heavy. Returning empty list but allowing single lookup.", file=sys.stderr)
+            return [] 
+        except Exception as e:
+            print(f"❌ Akshare fallback failed: {e}", file=sys.stderr)
+            return []
+    return []
+
+def get_real_contract(code):
+    """Refined helper to find main contract for a single code using Akshare"""
+    if not HAS_AKSHARE: return None
+    try:
+        # e.g. code='EB'
+        # Check sina main
+        main_df = ak.futures_display_main_sina()
+        # Filter for symbol == code + '0'
+        row = main_df[main_df['symbol'] == f"{code.upper()}0"]
+        if not row.empty:
+            # We assume akshare data fetching handles 'EB0' properly as "Main Contract"
+            # Return a dummy main_no that sina backend understands or resolve it
+            return {"code": code.upper(), "name": row.iloc[0]['name'], "main_no": "0"} 
+    except:
+        pass
+    return None
 
 def get_ohlcv_data(code: str, main_no: str, days: int = 20) -> Optional[pd.DataFrame]:
     """
-    Fetch OHLCV data for a contract from local API
-    API: GET /polls/detail/{good_code}/{contract_no}
-    
-    Args:
-        code: Base commodity code (e.g., 'CU')
-        main_no: Contract number (e.g., '2603')
-        days: Number of recent days to return (truncate)
+    Fetch OHLCV data. Fallback to Akshare if Local API fails.
     """
+    code = code.upper()
+    
+    # 1. Try Local API
     try:
-        resp = requests.get(f"{API_BASE}/detail/{code.upper()}/{main_no}", timeout=TIMEOUT)
+        resp = requests.get(f"{API_BASE}/detail/{code}/{main_no}", timeout=TIMEOUT)
         resp.raise_for_status()
         data = resp.json()
-        
-        if not data.get("success"):
-            print(f"  {code}: API返回失败", file=sys.stderr)
-            return None
-        
-        records = data.get("data", [])
-        if not records:
-            print(f"  {code}: 无数据", file=sys.stderr)
-            return None
-        
-        df = pd.DataFrame(records)
-        
-        # API returns: open_price, highest_price, lowest_price, close_price, deal_vol
-        column_map = {
-            "date": "date",
-            "open_price": "open",
-            "highest_price": "high",
-            "lowest_price": "low",
-            "close_price": "close",
-            "deal_vol": "volume",
-            "hold_vol": "open_interest"
-        }
-        df = df.rename(columns={k: v for k, v in column_map.items() if k in df.columns})
-        
-        # Ensure required columns exist
-        required = ["open", "high", "low", "close"]
-        for col in required:
-            if col not in df.columns:
-                print(f"  {code}: 缺少 {col} 列", file=sys.stderr)
-                return None
-        
-        if "volume" not in df.columns:
-            df["volume"] = 0
-        if "date" not in df.columns:
-            df["date"] = range(len(df))
-        
-        # Convert to numeric
-        for col in ["open", "high", "low", "close", "volume"]:
-            df[col] = pd.to_numeric(df[col], errors='coerce')
-        
-        # Drop NaN rows and sort by date
-        df = df.dropna(subset=["open", "high", "low", "close"])
-        df = df.sort_values("date").reset_index(drop=True)
-        
-        # Limit to last N days
-        if days and len(df) > days:
-            df = df.tail(days).reset_index(drop=True)
-        
-        return df
-        
+        if data.get("success"):
+            records = data.get("data", [])
+            if records:
+                df = pd.DataFrame(records)
+                # ... (standard mapping)
+                column_map = {"date": "date", "open_price": "open", "highest_price": "high", "lowest_price": "low", "close_price": "close", "deal_vol": "volume", "hold_vol": "open_interest"}
+                df = df.rename(columns={k: v for k, v in column_map.items() if k in df.columns})
+                # ... processing ...
+                for col in ["open", "high", "low", "close", "volume"]:
+                     if col in df.columns: df[col] = pd.to_numeric(df[col], errors='coerce')
+                df = df.dropna(subset=["close"])
+                df = df.sort_values("date").reset_index(drop=True)
+                if days and len(df) > days: df = df.tail(days).reset_index(drop=True)
+                return df
     except Exception as e:
-        print(f"  {code}: 获取数据失败 - {e}", file=sys.stderr)
-        return None
+        print(f"⚠️ Local API data fetch failed: {e}", file=sys.stderr)
+
+    # 2. Akshare Fallback
+    if HAS_AKSHARE:
+        try:
+            print(f"🔄 Akshare: Fetching daily data for {code}...", file=sys.stderr)
+            # Try Sina first (common)
+            try:
+                symbol_param = f"{code}0" 
+                df = ak.futures_zh_daily_sina(symbol=symbol_param)
+            except Exception as e1:
+                print(f"   Sina failed: {e1}, trying Em...", file=sys.stderr)
+                # Fallback to Eastmoney or other source if Sina is down
+                try:
+                    # akshare futures_main_inventory_em or similar? 
+                    # Let's try futures_zh_daily_sina with lowercase just in case
+                    df = ak.futures_zh_daily_sina(symbol=f"{code.lower()}0")
+                except:
+                    raise e1 # Re-raise first error if global fallback fails
+            
+            # Columns: date, open, high, low, close, volume, hold, settle
+            df = df.rename(columns={"hold": "open_interest"})
+            
+            # Normalize
+            for col in ["open", "high", "low", "close", "volume"]:
+                df[col] = pd.to_numeric(df[col], errors='coerce')
+                
+            df = df.sort_values("date").reset_index(drop=True)
+            if days and len(df) > days:
+                df = df.tail(days).reset_index(drop=True)
+                
+            return df
+        except Exception as e:
+            print(f"❌ Akshare data fetch failed: {e}", file=sys.stderr)
+            
+    return None
 
 
 # ==================== INDICATORS ====================

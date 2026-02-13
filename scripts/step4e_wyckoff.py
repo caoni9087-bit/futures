@@ -82,7 +82,7 @@ def get_all_main_contracts():
 
 
 def fetch_daily_data(good_code: str, main_no: str = None, days: int = 500) -> Tuple[Optional[pd.DataFrame], str]:
-    """获取品种日线数据并转换为DataFrame"""
+    """获取品种日线数据并转换为DataFrame (仅通过本地API获取数据)"""
     code = good_code.upper()
     contract = main_no
     
@@ -94,8 +94,10 @@ def fetch_daily_data(good_code: str, main_no: str = None, days: int = 500) -> Tu
                     if item.get("code", "").upper() == code:
                         contract = item.get("main_no", "")
                         break
-        except Exception:
-            pass
+        except requests.exceptions.ConnectionError:
+            raise ConnectionError(f"❌ 无法连接本地API ({API_HOST})，请先启动本地服务！")
+        except Exception as e:
+            raise ConnectionError(f"❌ 本地API请求失败 ({API_HOST}): {e}，请确认本地服务已启动！")
     
     if not contract:
         contract = "2603"
@@ -105,6 +107,7 @@ def fetch_daily_data(good_code: str, main_no: str = None, days: int = 500) -> Tu
     try:
         resp = requests.get(detail_url, timeout=10)
         if resp.status_code != 200:
+            print(f"⚠️ 本地API返回状态码 {resp.status_code}: {detail_url}", file=sys.stderr)
             return None, contract
         
         data = resp.json()
@@ -150,9 +153,10 @@ def fetch_daily_data(good_code: str, main_no: str = None, days: int = 500) -> Tu
         
         return df, contract
         
+    except requests.exceptions.ConnectionError:
+        raise ConnectionError(f"❌ 无法连接本地API ({API_HOST})，请先启动本地服务！")
     except Exception as e:
-        print(f"获取数据失败: {e}", file=sys.stderr)
-        return None, contract
+        raise ConnectionError(f"❌ 本地API请求失败 ({API_HOST}): {e}，请确认本地服务已启动！")
 
 
 def detect_wyckoff_events(df: pd.DataFrame) -> Dict:

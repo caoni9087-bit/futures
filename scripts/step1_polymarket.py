@@ -12,6 +12,7 @@ project_root = file_path.parent.parent
 sys.path.append(str(project_root))
 
 from util.gmail_poly import fetch_latest_email_body
+from util.llm_client import LLMClient
 
 POLYMARKET_PROMPT = """
 你是一位专注于预测市场 (Prediction Markets) 的套利交易员。请根据以下 Polymarket 的"Smart Money"信号，分析当前市场的风险偏好与潜在黑天鹅事件。
@@ -65,7 +66,35 @@ def save_agent_prompt(data, output_dir):
         
     return str(filepath)
 
-def generate_final_markdown(data, output_dir):
+def call_llm_analysis_step1(data):
+    """调用LLM进行Polymarket分析"""
+    poly_summary = "\n".join(data.get("summary", []))
+    if not poly_summary:
+        return None
+
+    prompt = POLYMARKET_PROMPT.format(
+        date=data.get("target_date"),
+        poly_summary=poly_summary
+    )
+
+    messages = [
+        {"role": "system", "content": "你是一位专注于预测市场的套利交易员，输出语言为中文，格式为 Markdown。"},
+        {"role": "user", "content": prompt}
+    ]
+
+    try:
+        print("🤖 Step 1: 调用 LLM 进行 Polymarket 分析...", file=sys.stderr)
+        client = LLMClient()
+        result = client.chat(messages=messages, max_tokens=8000)
+        if result:
+            print("✅ Step 1: LLM 分析完成", file=sys.stderr)
+            return result
+    except Exception as e:
+        print(f"⚠️ Step 1 LLM 分析失败: {e}", file=sys.stderr)
+    return None
+
+
+def generate_final_markdown(data, output_dir, llm_analysis=None):
     """生成最终的step1分析结果markdown"""
     output_dir = Path(output_dir)
     
@@ -91,27 +120,24 @@ def generate_final_markdown(data, output_dir):
         "",
         "---",
         "",
-        "## 🎯 综合分析 (待Agent填写)",
-        "",
-        "<!-- AGENT_ANALYSIS_START -->",
-        "",
-        "### 1. 市场情绪概览",
-        "",
-        "_请根据 step1_agent_prompt.md 内容填写_",
-        "",
-        "### 2. 高置信度信号分析",
-        "",
-        "| 标的 | 信号方向 | 置信度 | 隐含概率 | 核心逻辑 |",
-        "|---|---|---|---|---|",
-        "| | | | | |",
-        "",
-        "### 3. 对传统金融市场的影响",
-        "",
-        "<!-- AGENT_ANALYSIS_END -->",
-        "",
-        "---",
-        ""
     ])
+    
+    if llm_analysis:
+        lines.extend([
+            "## 🎯 综合分析",
+            "",
+            llm_analysis,
+            "",
+        ])
+    else:
+        lines.extend([
+            "## 🎯 综合分析 (LLM分析失败)",
+            "",
+            "_LLM分析未能完成，请检查API配置_",
+            "",
+        ])
+    
+    lines.append("---")
     
     # 确保step_result目录存在
     result_dir = output_dir / "step_result"
@@ -209,8 +235,8 @@ def run_step1(target_date=None, output_dir=None):
         
     # 生成输出文件
     if output_dir:
-        result["prompt_file"] = save_agent_prompt(result, output_dir)
-        result["result_file"] = generate_final_markdown(result, output_dir)
+        llm_analysis = call_llm_analysis_step1(result)
+        result["result_file"] = generate_final_markdown(result, output_dir, llm_analysis=llm_analysis)
         
     return result
 

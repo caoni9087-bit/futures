@@ -24,6 +24,8 @@ SCRIPT_DIR = Path(__file__).parent
 PROJECT_ROOT = SCRIPT_DIR.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
+from util.llm_client import LLMClient
+
 # API配置
 API_HOST = "http://127.0.0.1:8000"
 
@@ -137,6 +139,34 @@ def format_news_for_llm(news_items: list) -> str:
     return "\n".join(lines)
 
 
+def call_llm_analysis_step4a(data):
+    """调用LLM进行新闻分析"""
+    news_items = data.get("news", [])
+    if not news_items:
+        return None
+
+    prompt = NEWS_ANALYSIS_PROMPT.format(
+        date=datetime.now().strftime('%Y-%m-%d'),
+        news_list=format_news_for_llm(news_items)
+    )
+
+    messages = [
+        {"role": "system", "content": "你是一位专业的期货市场分析师，输出语言为中文，格式为 Markdown。"},
+        {"role": "user", "content": prompt}
+    ]
+
+    try:
+        print("🤖 Step 4a: 调用 LLM 进行新闻分析...", file=sys.stderr)
+        client = LLMClient()
+        result = client.chat(messages=messages, max_tokens=8000)
+        if result:
+            print("✅ Step 4a: LLM 分析完成", file=sys.stderr)
+            return result
+    except Exception as e:
+        print(f"⚠️ Step 4a LLM 分析失败: {e}", file=sys.stderr)
+    return None
+
+
 def generate_result_markdown(data: dict, output_dir: Path):
     """生成分析结果Markdown文件"""
     output_dir = Path(output_dir)
@@ -170,40 +200,37 @@ def generate_result_markdown(data: dict, output_dir: Path):
         "",
         "---",
         "",
-        "## 🎯 LLM分析 (待填写)",
-        "",
-        "### 1. 新闻分类与重要性排序",
-        "",
-        "🔴 **重大影响 (必须关注)**",
-        "- ",
-        "",
-        "🟡 **中等影响 (建议关注)**",
-        "- ",
-        "",
-        "🟢 **轻微影响 (可忽略)**",
-        "- ",
-        "",
-        "### 2. 品种影响分析",
-        "",
-        "| 品种 | 影响方向 | 核心逻辑 | 相关新闻 |",
-        "|------|----------|----------|----------|",
-        "| | | | |",
-        "",
-        "### 3. 新闻驱动的交易机会",
-        "",
-        "1. ",
-        "2. ",
-        "3. ",
-        "",
-        "### 4. 风险提示",
-        "",
-        "1. ",
-        "2. ",
-        "",
+    ])
+    
+    # 调用LLM分析
+    if news_items:
+        llm_analysis = call_llm_analysis_step4a(data)
+        if llm_analysis:
+            lines.extend([
+                "## 🎯 LLM分析",
+                "",
+                llm_analysis,
+                "",
+            ])
+        else:
+            lines.extend([
+                "## 🎯 LLM分析 (LLM分析失败)",
+                "",
+                "_LLM分析未能完成，请检查API配置_",
+                "",
+            ])
+    else:
+        lines.extend([
+            "## 🎯 LLM分析",
+            "",
+            "_无新闻数据，跳过LLM分析_",
+            "",
+        ])
+    
+    lines.extend([
         "---",
         "",
         f"*生成时间: {datetime.now().isoformat()}*",
-        "*工具脚本: scripts/step3a_news.py -> util/gmail.py*"
     ])
     
     # 确保step_result目录存在
@@ -215,15 +242,6 @@ def generate_result_markdown(data: dict, output_dir: Path):
     with open(result_path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
     
-    # 保存LLM提示词文件
-    prompt = NEWS_ANALYSIS_PROMPT.format(
-        date=datetime.now().strftime('%Y-%m-%d'),
-        news_list=format_news_for_llm(news_items)
-    )
-    prompt_path = output_dir / "step4a_news.temp.md"
-    with open(prompt_path, "w", encoding="utf-8") as f:
-        f.write(f"# Step 4a 新闻分析提示词\n\n{prompt}\n\n---\n*此文件由 step4a_news.py 自动生成*")
-    
     # 保存JSON数据
     json_path = output_dir / "step4a_data.json"
     with open(json_path, "w", encoding="utf-8") as f:
@@ -231,7 +249,6 @@ def generate_result_markdown(data: dict, output_dir: Path):
     
     return {
         "result_file": str(result_path),
-        "prompt_file": str(prompt_path),
         "json_file": str(json_path)
     }
 
@@ -281,7 +298,6 @@ def main():
     # 生成输出文件
     files = generate_result_markdown(result, args.output)
     print(f"📄 结果文件: {files['result_file']}", file=sys.stderr)
-    print(f"📝 提示词文件: {files['prompt_file']}", file=sys.stderr)
     print(f"📊 数据文件: {files['json_file']}", file=sys.stderr)
     
     # 输出JSON

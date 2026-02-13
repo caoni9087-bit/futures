@@ -22,7 +22,8 @@ sys.path.insert(0, str(PROJECT_ROOT))
 from util.tech_analysis import (
     get_all_main_contracts,
     get_ohlcv_data,
-    analyze_contract
+    analyze_contract,
+    get_real_contract
 )
 
 def find_support_resistance(df: pd.DataFrame, window=5, threshold=0.01) -> dict:
@@ -101,7 +102,12 @@ def main():
     target = next((c for c in contracts if c['code'] == code), None)
     
     if not target:
-        print(f"❌ Contract {code} not found in main contracts.", file=sys.stderr)
+        # Fallback for Akshare mode where get_all returns empty
+        print(f"⚠️ Contract {code} not in list, trying direct lookup...", file=sys.stderr)
+        target = get_real_contract(code)
+        
+    if not target:
+        print(f"❌ Contract {code} not found/validated.", file=sys.stderr)
         return
         
     main_no = target['main_no']

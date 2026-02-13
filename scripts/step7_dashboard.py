@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """
-Step 8: Analysis Dashboard Generation (Chinese)
+Step 7: Analysis Dashboard Generation (Chinese)
 Aggregates Step 5 Analysis Data, Wyckoff Charts, and Polymarket Reports into a single HTML dashboard.
 
 Input: 
 - output/.../step5/{CODE}/*.json (news, tech, option, chain)
 - output/.../step4e_{CODE}_wyckoff.png
 - output/.../step_result/step5d_{CODE}_poly_result.md
+- output/.../step_result/step6_{CODE}_llm_result.md
 - output/.../data/step1_polymarket.json (optional for raw data)
 
 Output: 
@@ -60,14 +61,17 @@ def generate_dashboard(output_dir, target_code=None):
     if target_code:
         # Single Code Mode
         code = target_code.upper()
-        if (step5_dir / code / "tech.json").exists():
+        # More robust check: if directory exists or LLM report exists
+        if (step5_dir / code).exists() or (step_result_dir / f"step6_{code}_llm_result.md").exists():
             analyzed_codes.append(code)
     else:
         # Batch Mode
         if step5_dir.exists():
             for d in step5_dir.iterdir():
-                if d.is_dir() and (d / "tech.json").exists():
-                    analyzed_codes.append(d.name)
+                if d.is_dir():
+                    # If we have any data (tech or news or options) or an LLM result
+                    if (d / "tech.json").exists() or (step_result_dir / f"step6_{d.name}_llm_result.md").exists():
+                        analyzed_codes.append(d.name)
                 
     if not analyzed_codes:
         print(f"⚠️ No analyzed data found in {step5_dir}")
@@ -126,6 +130,26 @@ def generate_dashboard(output_dir, target_code=None):
         poly_md = load_text(poly_path)
         # Simple MD to HTML for Poly
         poly_html = poly_md.replace('\n', '<br>').replace('#', '').replace('**', '')
+
+        # Load LLM Deep Analysis Report
+        llm_path = step_result_dir / f"step6_{code}_llm_result.md"
+        llm_md = load_text(llm_path)
+        
+        # Better MD to HTML conversion for LLM report
+        llm_html = llm_md
+        # Headers
+        llm_html = re.sub(r'^#\s+(.+)$', r'<h3 class="mt-3 mb-3 border-bottom pb-2">\1</h3>', llm_html, flags=re.MULTILINE)
+        llm_html = re.sub(r'^##\s+(.+)$', r'<h4 class="mt-3 mb-2 text-primary">\1</h4>', llm_html, flags=re.MULTILINE)
+        llm_html = re.sub(r'^###\s+(.+)$', r'<h5 class="mt-2 mb-2">\1</h5>', llm_html, flags=re.MULTILINE)
+        # Bold
+        llm_html = re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', llm_html)
+        # Lists
+        llm_html = re.sub(r'^\s*-\s+(.+)$', r'<li>\1</li>', llm_html, flags=re.MULTILINE)
+        llm_html = re.sub(r'(<li>.*</li>)', r'<ul>\1</ul>', llm_html, flags=re.DOTALL) # Simplistic but helps separate
+        # Line breaks
+        llm_html = llm_html.replace('\n', '<br>')
+        # Clean up double breaks
+        llm_html = llm_html.replace('<br><br>', '<br>')
         
         # Tech Data
         name = tech.get('name', code)
@@ -236,7 +260,7 @@ def generate_dashboard(output_dir, target_code=None):
                         </div>
 
                         <!-- Row 2: Advanced Analysis -->
-                        <div class="row g-4">
+                        <div class="row g-4 mb-4">
                             <!-- 4. Wyckoff (威科夫) - Larger View -->
                             <div class="col-md-8 border-end">
                                 <div class="section-title">威科夫形态 (Wyckoff Analysis)</div>
@@ -250,6 +274,16 @@ def generate_dashboard(output_dir, target_code=None):
                                 <div class="section-title">Polymarket 预测数据</div>
                                 <div class="poly-report" style="max-height: 500px;">
                                     {poly_html if poly_html else '暂无相关预测数据'}
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Row 3: LLM Deep Analysis -->
+                        <div class="row g-4">
+                            <div class="col-12">
+                                <div class="section-title">🤖 LLM 深度分析报告 (AI Deep Analysis)</div>
+                                <div class="p-3 bg-light rounded border" style="font-family: 'Segoe UI', sans-serif; line-height: 1.6;">
+                                    {llm_html if llm_html else '<div class="text-muted text-center py-4">暂无深度分析报告</div>'}
                                 </div>
                             </div>
                         </div>
