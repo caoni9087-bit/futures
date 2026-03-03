@@ -91,14 +91,41 @@ def main():
     
     news_dir_final = output_dir / "news"
     news_items = []
+    # Generic headers to skip when looking for a real title
+    GENERIC_HEADERS = {"行情中心", "行情", "资讯", "新闻", "首页", ""}
+    
     if news_dir_final.exists():
         for md_file in news_dir_final.glob("*.md"):
             try:
                 content = md_file.read_text()
-                # Simple parse: First line is title
                 lines = content.split('\n')
-                title = lines[0].replace("# ", "").strip() if lines else "Unknown"
-                news_items.append({"title": title, "content": content[:500] + "..."}) # Snippet
+                
+                # Find a meaningful title: skip generic page headers
+                title = "Unknown"
+                content_start = 0
+                for i, line in enumerate(lines):
+                    clean = line.lstrip("#").strip().strip("*").strip()
+                    # Skip empty lines, generic headers, source/date metadata
+                    if not clean or clean in GENERIC_HEADERS:
+                        continue
+                    if clean.startswith("> Source:") or clean.startswith("http"):
+                        continue
+                    if clean.startswith("来自 ") or clean.startswith("202"):
+                        continue
+                    if clean == "---":
+                        continue
+                    # Found a meaningful title
+                    title = clean[:80]
+                    content_start = i + 1
+                    break
+                
+                # Build a content snippet from lines after the title
+                snippet_lines = [l.strip() for l in lines[content_start:] if l.strip() and not l.strip().startswith(">") and l.strip() != "---"]
+                snippet = "\n".join(snippet_lines[:10])
+                if len(snippet) > 500:
+                    snippet = snippet[:500]
+                
+                news_items.append({"title": title, "content": snippet + "..."})
             except:
                 pass
     

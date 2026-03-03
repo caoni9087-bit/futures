@@ -720,6 +720,17 @@ def fetch_global_data(target_date=None, output_dir=None):
             
 
             
+        # 生成每个指数的分析提示词临时文件
+        if output_dir:
+            for key, item_data in result["data"].items():
+                prompt = generate_index_prompt(key, item_data)
+                if prompt:
+                    temp_file = save_index_prompt(output_dir, key, item_data.get("name", key), prompt)
+                    result["temp_files"].append(temp_file)
+
+        # 生成摘要
+        result["summary"] = generate_summary(result["data"])
+
         # 如果指定了输出目录，调用LLM分析并生成结果文件
         if output_dir:
             # 1. 调用LLM进行综合分析
