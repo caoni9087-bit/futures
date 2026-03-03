@@ -19,8 +19,8 @@ def main():
     output_dir.mkdir(parents=True, exist_ok=True)
     
     # External Scraper Path
-    # /Users/daniel/Desktop/gy/article-generator/other-task/eastmoney-task/scrape-eastmoney-futures.js
-    external_scraper_path = "/Users/daniel/Desktop/gy/article-generator/other-task/eastmoney-task/scrape-eastmoney-futures.js"
+    # /Users/daniel/Desktop/gy/website-scraper/other-task/eastmoney-task/scrape-eastmoney-futures.js
+    external_scraper_path = "/Users/daniel/Desktop/gy/website-scraper/other-task/eastmoney-task/scrape-eastmoney-futures.js"
     
     if not os.path.exists(external_scraper_path):
         print(f"❌ Error: External scraper not found at {external_scraper_path}", file=sys.stderr)
