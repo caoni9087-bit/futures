@@ -139,7 +139,8 @@ def get_current_price(code, asset_type):
 
 def main():
     parser = argparse.ArgumentParser(description="Step 6: Position Review")
-    # No args needed, reads holds.json directly
+    parser.add_argument("--output", "-o", help="Output directory (e.g. output/20260304_review)")
+    args = parser.parse_args()
     
     # 1. Read holds.json
     holds_path = PROJECT_ROOT / "holds.json"
@@ -149,9 +150,12 @@ def main():
         
     with open(holds_path, "r") as f:
         holds = json.load(f)
+    
+    if not holds:
+        print("⚠️ holds.json is empty, no positions to review.", file=sys.stderr)
+        return
         
     positions = []
-    total_profit = 0
     
     print(f"📊 Reviewing {len(holds)} positions...", file=sys.stderr)
     
@@ -168,20 +172,10 @@ def main():
         
         profit = 0
         if current_price is not None:
-            # Multiplier? 
-            # Futures have multipliers (e.g. Gold 1000g, Tin 1 ton).
-            # Options have multipliers too.
-            # Simplified: Profit per unit for now, unless we stick a multiplier map.
-            # Let's assume Unit Profit for now or fetch multiplier if possible.
-            # To be accurate, we really need the contract multiplier.
-            # For now, we will calculate POINTS profit.
-            
             diff = current_price - open_price
             if direction == 'short':
                 diff = -diff
-                
             profit = diff * volume 
-            # Note: This is "Points Profit", not money unless multiplied.
             
         pos_data = {
             "code": code,
@@ -195,8 +189,13 @@ def main():
         }
         positions.append(pos_data)
         
-    # 2. Output
-    output_dir = PROJECT_ROOT / "output/20260212_review" # Hardcoded date for now or use arg
+    # 2. Determine output directory
+    if args.output:
+        output_dir = Path(args.output)
+    else:
+        today = datetime.now().strftime("%Y%m%d")
+        output_dir = PROJECT_ROOT / f"output/{today}_review"
+    
     output_dir.mkdir(parents=True, exist_ok=True)
     
     out_path = output_dir / "step6_positions.json"
@@ -204,6 +203,38 @@ def main():
         json.dump(positions, f, indent=2, ensure_ascii=False)
         
     print(f"✅ Positions saved to {out_path}")
+    
+    # 3. Generate step6_result.md
+    result_dir = output_dir / "step_result"
+    result_dir.mkdir(parents=True, exist_ok=True)
+    
+    lines = [
+        "# Step 6: 持仓复盘",
+        "",
+        f"**日期**: {datetime.now().strftime('%Y-%m-%d')}",
+        "",
+        "---",
+        "",
+        "## 📊 当前持仓",
+        "",
+        "| 代码 | 方向 | 类型 | 开仓价 | 现价 | 数量 | 盈亏(点) | 状态 |",
+        "|------|------|------|--------|------|------|----------|------|",
+    ]
+    
+    for p in positions:
+        cp = f"{p['current_price']:.2f}" if p['current_price'] else "N/A"
+        pp = f"{p['profit_points']:.2f}" if p['profit_points'] is not None else "N/A"
+        direction_str = "多" if p['direction'] == 'long' else "空"
+        lines.append(f"| {p['code']} | {direction_str} | {p['type']} | {p['open_price']} | {cp} | {p['volume']} | {pp} | {p['status']} |")
+    
+    lines.extend(["", "---", ""])
+    
+    result_path = result_dir / "step6_result.md"
+    with open(result_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+    
+    print(f"📄 Result: {result_path}")
 
 if __name__ == "__main__":
     main()
+

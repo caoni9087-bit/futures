@@ -2,6 +2,11 @@
 
 期货市场每日复盘的自动化工作流程。
 
+> [!IMPORTANT]
+> **Agent-Driven Architecture**: 本工作流采用 "Agent-Driven" 模式。
+> 所有分析步骤 **不直接调用 LLM API**，而是由 Python 脚本生成数据和提示词文件 (`*_agent_prompt.md` / `*.temp.md`)，
+> 然后由 **IDE Agent** 读取这些文件，结合自身知识进行综合分析，并将结果直接写入 `step_result/*.md`。
+
 ---
 
 ## 工作流程概览
@@ -103,17 +108,16 @@ python scripts/step0_global.py -o output/$(date +%Y%m%d)_review
 | 中国 | A50 ETF | 2823.HK | A股预期 |
 | 中国 | 中国大盘ETF | FXI | 中国资产 |
 | 中国 | 中概科技ETF | KWEB | 中概股 |
-| 中国 | 中概科技ETF | KWEB | 中概股 |
 
-### 工作流程
+### 工作流程 (Agent-Driven)
 
-1. **数据获取**:
-   - 脚本从 yfinance 获取行情数据。
-2. **生成提示词**: 脚本生成 `step0_agent_prompt.md`。
-3. **Agent分析 (Language: Chinese)**: **Agent (IDE)** 读取提示词文件，结合自身知识进行综合分析。
-   - **注意**: 不使用 LLM API，完全依赖 Agent 自身能力。
+1. **数据获取**: 脚本从 yfinance 获取行情数据。
+2. **生成提示词**: 脚本生成 `step0_agent_prompt.md` (含 Wyckoff 理论分析框架)。
+3. **Agent分析 (Language: Chinese)**:
+   - **Agent (IDE)** 读取 `step0_agent_prompt.md`，结合自身知识进行综合分析。
+   - ⚠️ **不使用 LLM API**，完全依赖 Agent 自身能力。
    - **语言**: 必须使用中文。
-4. **结果写入**: Agent 将分析结果直接填入 `step_result/step0_result.md` 的占位符区域 (`<!-- AGENT_ANALYSIS -->`)。
+4. **结果写入**: Agent 将分析结果直接写入 `step_result/step0_result.md` 的 `<!-- AGENT_ANALYSIS_START -->` 至 `<!-- AGENT_ANALYSIS_END -->` 区域。
 
 ### 输出文件
 
@@ -419,7 +423,7 @@ Agent 分析需回答 (Language: Chinese):
    python scripts/step5_main.py --code {CODE} --step 5a
    ```
 
-   *说明*: 调用外部脚本 `/Users/daniel/Desktop/gy/article-generator/other-task/eastmoney-task/scrape-eastmoney-futures.js` 抓取新闻/库存/股吧数据。
+   *说明*: 调用外部脚本 `/Users/daniel/Desktop/gy/website-scraper/other-task/eastmoney-task/scrape-eastmoney-futures.js` 抓取新闻/库存/股吧数据。`step5a_news.py` 会自动过滤掉所有东方财富的广告、免责声明等无用文本，提炼出单句核心摘要并写入 `news.json`。
    *输出*: `output/.../step5/{CODE}/news.json`, `stock.md`, `blog.md`
 
 2. **Agent分析 (Language: Chinese)**:
@@ -478,18 +482,30 @@ Agent 分析需回答 (Language: Chinese):
    python scripts/step5_main.py --code {CODE} --step 5d
    ```
 
-   *输出*: `output/.../step5/{CODE}/poly.json`
-
-   ```bash
-   python scripts/step5d_polymarket.py --code {CODE} --output output/.../step5/{CODE}
-   ```
-
-   *输出*: `poly.json`
+   *输出*: `output/.../step5/{CODE}/poly.json`, `output/.../step5/{CODE}/poly_prompt.md`
 
 2. **Agent分析 (Language: Chinese)**:
-   - 寻找与该品种高度相关的预测合约。
+   - 读取 `poly_prompt.md`，寻找与该品种高度相关的预测合约。
+   - 提取每个预测合约的 **Yes/No 概率** 和 **具体价格目标**。
    - **注意**: Polymarket 价格基于美元 (USD)，国内期货基于人民币 (RMB)。
-   - **禁止混淆**: 严禁直接对比数值 (如 $6000 vs ¥1000)，必须进行汇率换算后再对比涨幅空间。
+   - **禁止混淆**: 严禁直接对比数值，必须进行汇率换算后再对比涨幅空间。
+
+3. **内幕交易标记 (Insider Trading Flag)** 🚨:
+   - 当检测到以下条件时，必须标记为 **"高度疑似内幕交易"**:
+     - 订单失衡比 > 5x (极端单边持仓)
+     - 单一钱包占总量 > 50%
+     - 价格突变 > 30% 与公开信息不一致
+     - 重大新闻前出现大额单笔订单 (> $100k)
+   - 标记格式: `🚨 高度疑似内幕`
+
+4. **常见品种代码冲突 (Code Collisions)** ⚠️:
+   - **SI**: 在 Polymarket 中 `SI` 代表国际白银 (Silver)，在国内期货中代表工业硅。
+     - **Fix**: Agent 必须将预测市场中的 `SI` 数据路由至 `AG` (白银) 的分析中。
+   - **Industrial Silicon (工业硅)**: 若 Polymarket 缺乏直接品种数据，Agent 应使用 **原油 (CL)**、**半导体/地缘 (台海/晶圆需求)** 以及 **宏观经济 (S&P 500)** 的博弈数据作为替代分析 (Proxy Analysis)。
+
+5. **Dashboard 数据读取**:
+
+   - `scripts/step8_dashboard.py` 会直接读取 `poly.json`，并自动将核心数据渲染成精美的HTML直接嵌入分析仪表盘中，完全抛弃了独立的转换脚本。
 
 ---
 
@@ -662,31 +678,45 @@ python scripts/step5_summary.py --dir output/...
 **核心规则**:
 
 1. **全中文展示**: 仪表盘的所有标题、标签、说明必须使用中文。
-2. **威科夫分析 (Wyckoff)**: 必须展示该品种的 Wyckoff 阶段图 (PNG) 及分析报告摘要。
-3. **预测市场 (Polymarket)**: 必须展示与该标的相关的预测市场数据 (如 Gold 对应 Polymarket 上的 Inflation/Rate/Geopolitics)。
-4. **相关新闻 (News)**: 聚合展示该品种的核心利多/利空新闻。
+2. **威科夫分析 (Wyckoff)**: 独占整行 (`col-12`)，展示该品种的 Wyckoff 阶段图 (PNG, `max-height: 500px`) 及分析报告摘要。
+3. **预测市场 (Polymarket)**: 独占整行 (`col-12`)，位于威科夫上方。展示:
+   - **Yes/No 概率**: 每个预测合约的精确百分比 (如 `看涨(Yes) 37% / 看跌(No) 63%`)。
+   - **价格目标**: 明确的价格突破/跌破目标 (如 `突破高点 $120`)。
+   - **大额订单**: 显著的买卖挂单 (💰)。
+   - **订单失衡**: 极端买/卖方失衡 (⚖️)。
+   - **内幕交易标记**: `🚨 高度疑似内幕` 红色徽章。
+   - 分类展示: 🔥 向上突破预期 / 🧊 向下突破预测 / 🌍 宏观地缘事件。
+4. **相关新闻 (News)**: 由 Agent 从 `news.json` 中提取摘要标题（非原始 HTML 标题）。
 
 5. **获取数据**:
    - 读取 `step5` 目录下的所有子文件夹 (各品种数据)。
    - 聚合内容:
-     - **News**: 情绪评分与摘要。
+     - **News**: 情绪评分与摘要 (由 Agent 生成 `news.json`)。
      - **Tech**: 关键指标 (MACD, MA, RSI) 与信号。
      - **Option**: IV, PCR, Volatility Surface。
      - **Chain**: 板块共振与产业链地位。
-     - **Polymarket/Wyckoff**: 如果 Step 5 目录中未包含，需从 `step_result` 目录索引相关文件 (`step4e_wyckoff`, `step5d_poly`).
+     - **Polymarket**: 由 `parse_poly.py` 从 `poly_prompt.md` 提取 → `step_result/step5d_{CODE}_poly_result.md`.
+     - **Wyckoff**: 从 `step_result` 目录索引 `step4e_wyckoff` 图表与报告。
 
 6. **生成页面**:
-   - 脚本: `python scripts/step8_dashboard.py`
-   - 输出: `output/.../dashboard.html`
+
+   ```bash
+   # Step 1: 提取 Polymarket 数据为 Dashboard 格式
+   python scripts/parse_poly.py --dir output/$(date +%Y%m%d)_review
+   # Step 2: 生成 Dashboard HTML
+   python scripts/step8_dashboard.py --dir output/$(date +%Y%m%d)_review
+   ```
+
+   *输出*: `output/.../dashboard.html`
 
 7. **展示内容**:
    - **Analysis Card**: 综合评分与多空方向。
    - **Data Visuals**:
      - 价格趋势与均线 (Price vs MAs).
      - 期权情绪仪表盘 (Sentiment Gauge).
-     - 关键新闻列表 (Highlighted News).
-     - 预测市场概率 (Prediction Market Odds).
-     - 威科夫形态图 (Wyckoff Chart).
+     - 关键新闻列表 (Highlighted News, Agent-cleaned).
+     - 预测市场概率 (Prediction Market Odds, 含 Yes/No % 和内幕标记).
+     - 威科夫形态图 (Wyckoff Chart, 独占整行).
 
 ---
 
@@ -696,32 +726,38 @@ python scripts/step5_summary.py --dir output/...
 futures/
 ├── AGENTS.md
 ├── scripts/
-│   ├── step0_global.py      # 全球宏观 (DXY/Gold/Oil)
-│   ├── step1_polymarket.py  # 预测市场 [NEW]
-│   ├── step2_macro.py       # 市场总览
-│   ├── step3_sector.py      # 板块分析
-│   ├── step4a_news.py       # 新闻筛选
-│   ├── step4b_tech.py       # 技术筛选
-│   ├── step4c_option.py     # 期权筛选
-│   ├── step4d_social.py     # 社交媒体筛选
-│   ├── step4e_wyckoff.py    # 威科夫技术分析
-│   ├── step4_merge.py       # 品种筛选合并
-│   ├── step5_analysis.py    # 品种分析
-│   ├── step5f_chain.py      # 产业链分析
-│   ├── step5d_polymarket.py # Polymarket情绪
-│   ├── step6_position.py    # 持仓复盘
-│   ├── step7_plan.py        # 交易计划
-│   └── step8_dashboard.py   # 仪表盘生成 [NEW]
+│   ├── step0_global.py       # 全球宏观 (DXY/Gold/Oil)
+│   ├── step1_polymarket.py   # 预测市场
+│   ├── step2_macro.py        # 市场总览
+│   ├── step3_sector.py       # 板块分析
+│   ├── step4a_news.py        # 新闻筛选
+│   ├── step4b_tech.py        # 技术筛选
+│   ├── step4c_option.py      # 期权筛选
+│   ├── step4d_social.py      # 社交媒体筛选
+│   ├── step4e_wyckoff.py     # 威科夫技术分析
+│   ├── step4_merge.py        # 品种筛选合并
+│   ├── step5_analysis.py     # 品种分析
+│   ├── step5f_chain.py       # 产业链分析
+│   ├── step5d_polymarket.py  # Polymarket情绪 (含内幕交易标记)
+│   ├── step6_position.py     # 持仓复盘
+│   ├── step7_plan.py         # 交易计划
+│   └── step8_dashboard.py    # 仪表盘生成
 └── output/
     └── YYYYMMDD_review/
         ├── step0_data.json
-        ├── step0_result.md
-        ├── step1_polymarket.json
-        ├── step1_result.md
-        ├── step2_result.md
-        ├── step3_result.md
-        ├── step4_result.md
-        ├── dashboard.html   # [NEW]
+        ├── step_result/
+        │   ├── step0_result.md
+        │   ├── step1_result.md
+        │   ├── step2_result.md
+        │   ├── step3_result.md
+        │   ├── step4_result.md
+        │   ├── step5d_{CODE}_poly_result.md  # [NEW] Polymarket HTML
+        │   └── ...
+        ├── step5/{CODE}/
+        │   ├── poly_prompt.md   # Agent 提示词 (含 JSON 数据)
+        │   ├── poly.json         # 原始 Polymarket 数据
+        │   └── news.json         # Agent 清洗后的新闻
+        ├── dashboard.html        # 品种分析仪表盘
         └── ...
 ```
 

@@ -6,6 +6,7 @@ import json
 import shutil
 from pathlib import Path
 
+
 def main():
     parser = argparse.ArgumentParser(description="Step 5a: Specific News Analysis")
     parser.add_argument("--code", required=True, help="Contract Code (e.g. AU)")
@@ -19,8 +20,8 @@ def main():
     output_dir.mkdir(parents=True, exist_ok=True)
     
     # External Scraper Path
-    # /Users/daniel/Desktop/gy/article-generator/other-task/eastmoney-task/scrape-eastmoney-futures.js
-    external_scraper_path = "/Users/daniel/Desktop/gy/article-generator/other-task/eastmoney-task/scrape-eastmoney-futures.js"
+    # /Users/daniel/Desktop/gy/website-scraper/other-task/eastmoney-task/scrape-eastmoney-futures.js
+    external_scraper_path = "/Users/daniel/Desktop/gy/website-scraper/other-task/eastmoney-task/scrape-eastmoney-futures.js"
     
     if not os.path.exists(external_scraper_path):
         print(f"❌ Error: External scraper not found at {external_scraper_path}", file=sys.stderr)
@@ -92,15 +93,49 @@ def main():
     news_dir_final = output_dir / "news"
     news_items = []
     if news_dir_final.exists():
+        noisy_phrases = [
+            "行情中心", "Source:", "在东方财富看", "专业金融数据", "每日期货龙虎榜",
+            "市场一览：", "品种盈亏榜：", "今日商品期货上榜机构", "注：盈亏数据",
+            "您可通过点击", "本信息来源于东方财富", "炒股第一步", "来自", "文章来源",
+            "一站式开户交易", ">>", "【", "】", "---", "市场成交量为", "持仓量为",
+            "市场成交量前十", "亏损第一", "盈利第一", "收盘", "2026-", "*"
+        ]
+
+        import re
         for md_file in news_dir_final.glob("*.md"):
             try:
                 content = md_file.read_text()
-                # Simple parse: First line is title
                 lines = content.split('\n')
-                title = lines[0].replace("# ", "").strip() if lines else "Unknown"
-                news_items.append({"title": title, "content": content[:500] + "..."}) # Snippet
-            except:
-                pass
+                
+                valid_lines = []
+                for line in lines:
+                    line = line.strip()
+                    if not line:
+                        continue
+                        
+                    is_noise = any(noise in line for noise in noisy_phrases)
+                    if not is_noise and len(line) > 5:
+                        valid_lines.append(line)
+                
+                if not valid_lines:
+                    continue
+                    
+                core_text = valid_lines[0]
+                if len(valid_lines) > 1:
+                    core_text += " " + valid_lines[1]
+                
+                match = re.split(r'[，。！？；,:!?;]', core_text)
+                if match and len(match[0]) > 5:
+                    new_title = match[0][:30]
+                else:
+                    new_title = core_text[:30]
+                    
+                new_content = core_text[:150] + ("..." if len(core_text) > 150 else "")
+                
+                news_items.append({"title": new_title.strip(), "content": new_content.strip()})
+            except Exception as e:
+                print(f"Error parsing news {md_file}: {e}", file=sys.stderr)
+    
     
     # Save combined JSON
     combined = {"news": news_items, "guba": []} # Guba is in blog.md

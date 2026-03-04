@@ -19,6 +19,7 @@ file_path = Path(__file__).resolve()
 project_root = file_path.parent.parent
 sys.path.append(str(project_root))
 
+
 # yfinance 数据源
 try:
     import yfinance as yf

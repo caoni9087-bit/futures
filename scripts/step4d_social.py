@@ -104,8 +104,8 @@ def main():
     output_dir.mkdir(parents=True, exist_ok=True)
     
     # Paths
-    twitter_script = "/Users/daniel/Desktop/gy/article-generator/other-task/twitter-task/scrape-twitter-list.js"
-    weibo_script = "/Users/daniel/Desktop/gy/article-generator/other-task/weibo-task/scrape-weibo-list.js"
+    twitter_script = "/Users/daniel/Desktop/gy/website-scraper/other-task/twitter-task/scrape-twitter-list.js"
+    weibo_script = "/Users/daniel/Desktop/gy/website-scraper/other-task/weibo-task/scrape-weibo-list.js"
     
     twitter_task_dir = os.path.dirname(twitter_script)
     weibo_task_dir = os.path.dirname(weibo_script)

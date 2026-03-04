@@ -1,6 +1,29 @@
 # 期权 API 配置 (Options API Configuration)
 # Generated from eastmoney.com options market page
 
+# Symbol to Chinese name mapping (symbol is case-insensitive)
+SYMBOL_TO_NAME = {
+    # SHFE
+    'cu': '沪铜', 'ru': '橡胶', 'au': '沪金', 'al': '沪铝', 'zn': '沪锌',
+    'rb': '螺纹钢', 'ag': '沪银', 'br': '丁二烯胶', 'pb': '沪铅', 'ni': '沪镍',
+    'sn': '沪锡', 'ao': '氧化铝', 'zal': '铸造铝', 'gpp': '胶版纸',
+    'fu': '燃油', 'bu': '沥青', 'sp': '纸浆',
+    # DCE
+    'm': '豆粕', 'c': '玉米', 'i': '铁矿石', 'pg': 'LPG', 'pp': '聚丙烯',
+    'v': 'PVC', 'l': '塑料', 'p': '棕榈油', 'a': '豆一', 'b': '豆二',
+    'y': '豆油', 'eg': '乙二醇', 'eb': '苯乙烯', 'jd': '鸡蛋',
+    'cs': '淀粉', 'lh': '生猪', 'lg': '原木', 'cb': '纯苯', 'jm': '焦煤',
+    # CZCE
+    'sr': '白糖', 'cf': '棉花', 'ma': '甲醇', 'ta': 'PTA', 'rm': '菜粕',
+    'zc': '动力煤', 'oi': '菜油', 'pk': '花生', 'px': '对二甲苯', 'sh': '烧碱',
+    'sf': '硅铁', 'sm': '锰硅', 'ap': '苹果', 'ur': '尿素', 'sa': '纯碱',
+    'pf': '短纤', 'fg': '玻璃', 'cj': '红枣', 'pr': '瓶片', 'prp': '丙烯',
+    # INE
+    'sc': '原油',
+    # GFEX
+    'si': '工业硅', 'lc': '碳酸锂', 'pc': '多晶硅', 'pt': '铂', 'pd': '钯',
+}
+
 OPTIONS_API_CONFIG = {
     # 上期所 (SHFE)
     151: {
@@ -101,17 +124,48 @@ OPTIONS_API_CONFIG = {
     },
 }
 
-def get_api_config(product_name):
-    """Get API configuration for a product by name."""
+def get_api_config(product_or_symbol):
+    """
+    Get API configuration for a product by name or symbol.
+
+    Args:
+        product_or_symbol: Product name (e.g. '沪镍') or symbol (e.g. 'ni', 'NI')
+
+    Returns:
+        dict with base_url, variety, exchange, or None if not found
+    """
+    # Normalize to lowercase for symbol lookup
+    key_lower = product_or_symbol.lower()
+
+    # Try symbol mapping first
+    if key_lower in SYMBOL_TO_NAME:
+        product_name = SYMBOL_TO_NAME[key_lower]
+    else:
+        product_name = product_or_symbol
+
+    # Look up in config
     for api_code, config in OPTIONS_API_CONFIG.items():
         if product_name in config['products']:
             return {
                 'base_url': config['base_url'],
                 'variety': config['products'][product_name],
-                'exchange': config['exchange']
+                'exchange': config['exchange'],
+                'product_name': product_name,
             }
     return None
 
+def list_products():
+    """List all available products (Chinese names)."""
+    products = []
+    for config in OPTIONS_API_CONFIG.values():
+        products.extend(config['products'].keys())
+    return products
+
+def list_symbols():
+    """List all available symbols."""
+    return list(SYMBOL_TO_NAME.keys())
+
 # Example usage:
-# config = get_api_config('沪镍')
-# print(config)  # {'base_url': 'https://futsseapi.eastmoney.com/list/option/151', 'variety': 10, 'exchange': '上期所 (SHFE)'}
+# config = get_api_config('ni')  # Using symbol
+# config = get_api_config('沪镍')  # Using Chinese name
+# print(config)  # {'base_url': '...', 'variety': 10, 'exchange': '上期所 (SHFE)', 'product_name': '沪镍'}

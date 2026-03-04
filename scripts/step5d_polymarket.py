@@ -182,7 +182,17 @@ Please analyze the data and provide a report in the following format:
 **Risk Warning**:
 Mention that Polymarket data differs from CME liquidity and should be used as a sentiment/insider radar.
 
-**Tone**: Professional, Insightful, "Smart Money" focused. Use emojis (🔴, 🟢, ⚠️) for visual hierarchy.
+### **4. Insider Trading Flag (内幕交易标记)**
+For each prediction contract, evaluate whether the data suggests potential insider activity.
+Flag as **"高度疑似内幕交易"** (Highly Suspected Insider Trading) if ANY of these conditions are met:
+- Order imbalance ratio > 5x (extreme one-sided positioning)
+- Single wallet controlling > 50% of volume
+- Price spike > 30% inconsistent with public information
+- Large single orders (> $100k) appearing before major news events
+
+Use the tag `🚨 高度疑似内幕` in the output for flagged items.
+
+**Tone**: Professional, Insightful, "Smart Money" focused. Use emojis (🔴, 🟢, ⚠️, 🚨) for visual hierarchy.
 """
         # Save prompt file
         # Folder Structure: output/review/step4/{CODE}/

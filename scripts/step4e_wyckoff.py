@@ -810,7 +810,7 @@ def main():
             result["reports"].append(analysis["report_path"])
     
     # 保存JSON结果
-    json_file = output_dir / "step3e_data.json"
+    json_file = output_dir / "step4e_data.json"
     with open(json_file, "w", encoding="utf-8") as f:
         json.dump(result, f, indent=2, ensure_ascii=False, default=str)
     

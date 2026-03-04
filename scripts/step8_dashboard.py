@@ -134,11 +134,16 @@ def generate_dashboard(output_dir):
         chain_sectors = ", ".join([s.get('name', '') for s in chain.get('sectors', []) if isinstance(s, dict)])
         
         # News Data (Take top 5 titles)
+        # News Data (Take top 5 titles)
         news_list = news_data.get('news', [])[:5]
         news_html = ""
         for n in news_list:
             title = n.get('title', '无标题')
-            news_html += f'<div class="news-item"><span class="news-title">{title}</span></div>'
+            content = n.get('content', '')
+            content_display = content.strip()
+            if len(content_display) > 120:
+                content_display = content_display[:120] + "..."
+            news_html += f'<div class="news-item"><span class="news-title" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{title}</span><div class="text-muted" style="font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{content_display}</div></div>'
             
         if not news_html:
             news_html = '<div class="text-muted small">暂无相关新闻</div>'
@@ -163,7 +168,7 @@ def generate_dashboard(output_dir):
                     <div class="card-body">
                         <div class="row g-4">
                             <!-- 1. Technicals (技术面) -->
-                            <div class="col-md-3 border-end">
+                            <div class="col-md-4 border-end">
                                 <div class="section-title">技术面 (Technicals)</div>
                                 <div class="row mb-3">
                                     <div class="col-6">
@@ -191,7 +196,7 @@ def generate_dashboard(output_dir):
                             </div>
                             
                             <!-- 2. Options & Sentiment (期权情绪) -->
-                            <div class="col-md-3 border-end">
+                            <div class="col-md-4 border-end">
                                 <div class="section-title">期权与情绪 (Options)</div>
                                 <div class="row mb-3">
                                     <div class="col-6">
@@ -210,29 +215,35 @@ def generate_dashboard(output_dir):
                                 <div id="gauge-{code}" style="height: 120px;"></div>
                             </div>
                             
-                            <!-- 3. Wyckoff & Polymarket (威科夫与预测) -->
-                            <div class="col-md-3 border-end">
-                                <div class="section-title">威科夫与预测 (Advanced)</div>
-                                <div class="mb-3">
-                                    <div class="metric-label mb-1">威科夫形态 (Wyckoff)</div>
-                                    {f'<img src="data:image/png;base64,{wyckoff_b64}" class="wyckoff-img">' if wyckoff_b64 else '<div class="text-muted small">暂无图表</div>'}
+                            <!-- 3. News (新闻) -->
+                            <div class="col-md-4">
+                                <div class="section-title">产业链与新闻 (News)</div>
+
+                                <div class="mt-2">
+                                    <div class="metric-label mb-1">产业链共振: {chain_resonance}</div>
                                 </div>
-                                <div>
-                                    <div class="metric-label mb-1">Polymarket 预测数据</div>
-                                    <div class="poly-report">
-                                        {poly_html if poly_html else '暂无相关预测数据'}
-                                    </div>
+                                <div class="news-list mt-2 mb-3">
+                                    {news_html}
                                 </div>
                             </div>
-                            
-                            <!-- 4. News & Chain (新闻与产业链) -->
-                            <div class="col-md-3">
-                                <div class="section-title">核心利多/利空新闻 (News)</div>
-                                <div class="mb-3">
-                                    <div class="metric-label">产业链共振: {chain_resonance}</div>
+                        </div>
+
+                        <!-- Full Row Polymarket -->
+                        <div class="row mt-4 pt-3 border-top">
+                            <div class="col-12">
+                                <div class="section-title">Polymarket 预测数据 (Prediction Markets)</div>
+                                <div class="poly-report">
+                                    {poly_html if poly_html else '暂无相关预测数据'}
                                 </div>
-                                <div class="news-list">
-                                    {news_html}
+                            </div>
+                        </div>
+                        
+                        <!-- Full Row Wyckoff -->
+                        <div class="row mt-4 pt-3 border-top">
+                            <div class="col-12">
+                                <div class="section-title">威科夫形态分析 (Wyckoff Analysis)</div>
+                                <div class="text-center">
+                                    {f'<img src="data:image/png;base64,{wyckoff_b64}" class="wyckoff-img" style="max-height: 500px; width: auto; max-width: 100%;">' if wyckoff_b64 else '<div class="text-muted small p-4 border rounded bg-light">暂无图表数据</div>'}
                                 </div>
                             </div>
                         </div>

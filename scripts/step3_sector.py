@@ -241,6 +241,7 @@ def generate_result_markdown(data, output_dir):
     }
 
 
+
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description="获取板块轮动数据")

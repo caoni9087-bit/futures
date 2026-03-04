@@ -3,6 +3,7 @@ import pandas as pd
 import time
 from datetime import datetime
 import os
+from options_api_config import get_api_config
 
 # --- 显示设置 ---
 pd.set_option('display.max_rows', None)
@@ -10,17 +11,34 @@ pd.set_option('display.width', 2000)
 pd.set_option('display.float_format', '{:.4f}'.format)
 
 
-def fetch_and_save_nickel_options(target_contract="ni2602"):
+def fetch_and_save_options(symbol: str, target_contract: str = None):
     """
-    获取指定镍合约的完整期权链，展示 T型报价并保存到 CSV。
+    获取指定品种的完整期权链，展示 T型报价并保存到 CSV。
+
+    Args:
+        symbol: 品种代码 (如 'ni', 'fu', 'cu') - 不区分大小写
+        target_contract: 目标合约代码 (如 'ni2602'), 如果不指定则使用第一个找到的月份
     """
-    # 1. API 配置
-    base_url = "https://futsseapi.eastmoney.com/list/option/151"
+    # 1. API 配置 - 从配置文件获取 (支持 symbol 或中文名)
+    config = get_api_config(symbol)
+    if not config:
+        print(f"❌ 未找到产品 [{symbol}] 的配置")
+        return
+
+    base_url = config['base_url']
+    variety = config['variety']
+    product_name = config.get('product_name', symbol)
+
+    # 如果没有指定合约，使用symbol作为前缀
+    if target_contract is None:
+        prefix = symbol.lower()
+        target_contract = f"{prefix}2602"  # 默认使用2602合约
+        print(f"ℹ️ 未指定合约，使用默认: {target_contract}")
     # 请求所有核心字段 + Greeks + IV (yhbdl)
     extra_fields = "delta,gamma,vega,theta,rho,yhbdl"
     base_fields = "dm,p,ccl,vol,xqj"
 
-    print(f"🚀 [1/4] 正在从东方财富抓取 [{target_contract}] 全量数据...")
+    print(f"🚀 [1/4] 正在从{config['exchange']}抓取 [{symbol.upper()}] 期权链...")
 
     all_data = []
     page_index = 0
@@ -33,7 +51,7 @@ def fetch_and_save_nickel_options(target_contract="ni2602"):
             "sort": "asc",
             "pageSize": 100,
             "pageIndex": page_index,
-            "variety": 10  # 10 代表镍
+            "variety": variety  # 使用动态品种代码
         }
 
         try:
@@ -163,5 +181,7 @@ def fetch_and_save_nickel_options(target_contract="ni2602"):
 
 
 if __name__ == "__main__":
-    # 你可以在这里修改你想抓取的合约，比如 ni2603
-    fetch_and_save_nickel_options("ni2602")
+    # 示例：使用品种代码抓取期权链
+    # 可以指定合约: fetch_and_save_options("ni", "ni2602")
+    # 或使用默认: fetch_and_save_options("ni")
+    fetch_and_save_options("lc", "lc2604")

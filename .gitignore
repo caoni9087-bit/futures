@@ -3,3 +3,10 @@ venv/
 __pycache__/
 output/
 .DS_Store
+.env
+option_quotes/
+
+# Rust
+target/
+Cargo.lock
+result/

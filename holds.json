@@ -4,11 +4,5 @@
         "direction": "long",
         "open_price": 1100,
         "volume": 2
-    },
-    {
-        "code": "SN2603P360000",
-        "direction": "long",
-        "open_price": 1000,
-        "volume": 5
     }
 ]
