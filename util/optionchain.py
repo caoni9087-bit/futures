@@ -10,17 +10,15 @@ pd.set_option('display.width', 2000)
 pd.set_option('display.float_format', '{:.4f}'.format)
 
 
-def fetch_and_save_nickel_options(target_contract="ni2602"):
+def fetch_and_save_options(target_contract, variety_id, base_url="https://futsseapi.eastmoney.com/list/option/151", save_txt=True, output_dir=None):
     """
-    获取指定镍合约的完整期权链，展示 T型报价并保存到 CSV。
+    获取指定合约的完整期权链，展示 T型报价并保存。
     """
-    # 1. API 配置
-    base_url = "https://futsseapi.eastmoney.com/list/option/151"
     # 请求所有核心字段 + Greeks + IV (yhbdl)
     extra_fields = "delta,gamma,vega,theta,rho,yhbdl"
     base_fields = "dm,p,ccl,vol,xqj"
 
-    print(f"🚀 [1/4] 正在从东方财富抓取 [{target_contract}] 全量数据...")
+    print(f"🚀 [1/4] 正在从数据源抓取 [{target_contract}] 全量数据...")
 
     all_data = []
     page_index = 0
@@ -33,7 +31,7 @@ def fetch_and_save_nickel_options(target_contract="ni2602"):
             "sort": "asc",
             "pageSize": 100,
             "pageIndex": page_index,
-            "variety": 10  # 10 代表镍
+            "variety": variety_id
         }
 
         try:
@@ -66,25 +64,26 @@ def fetch_and_save_nickel_options(target_contract="ni2602"):
     print(f"🔄 [2/4] 数据清洗与 T型重构...")
     df = pd.DataFrame(all_data)
 
-    # 提取标的 (如从 ni2602C100000 提取 ni2602)
-    df['标的'] = df['dm'].str.extract(r'([a-zA-Z]+\d{4})')
+    # 提取标的 (如从 ni2602C100000 提取 ni2602, 从 AG2604C5000 提取 AG2604)
+    df['标的'] = df['dm'].str.extract(r'([a-zA-Z]+\d{4}|[a-zA-Z]+\d{3})')
 
     # 过滤掉非目标月份的数据
-    df_target = df[df['标的'] == target_contract].copy()
+    df_target = df[df['标的'].str.upper() == target_contract.upper()].copy()
 
     if df_target.empty:
         print(f"⚠️ 警告: API 返回了数据，但没有找到 [{target_contract}]。")
-        print(f"ℹ️ 可用合约包括: {df['标的'].unique()}")
+        # 尝试模糊匹配，有些品种可能是 AG2406
+        print(f"ℹ️ 可用合约包括: {df['标的'].unique()[:10]}...")
         return
 
     # 字段重命名 (API key -> Readable Name)
     col_map = {
         "dm": "Code",
         "p": "Price",
-        "ccl": "OI",  # 持仓量
-        "vol": "Vol",  # 成交量
-        "xqj": "Strike",  # 行权价
-        "yhbdl": "IV",  # 隐含波动率
+        "ccl": "OI",
+        "vol": "Vol",
+        "xqj": "Strike",
+        "yhbdl": "IV",
         "delta": "Delta",
         "gamma": "Gamma",
         "vega": "Vega",
@@ -102,35 +101,23 @@ def fetch_and_save_nickel_options(target_contract="ni2602"):
     # 区分 Call 和 Put
     df_target['Type'] = df_target['Code'].apply(lambda x: 'Call' if 'C' in x.upper() else 'Put')
 
-    # 4. 构建 T型报价 (Call放左边，Put放右边)
-    # 定义需要的列
-    metrics = ['Price', 'OI', 'Vol', 'IV', 'Delta', 'Gamma', 'Vega', 'Theta', 'Rho']
-    # 确保这些列存在于df中
+    # 4. 构建 T型报价
+    metrics = ['Price', 'OI', 'Vol', 'IV', 'Delta']
     valid_metrics = [m for m in metrics if m in df_target.columns]
 
-    # 分割数据
     calls = df_target[df_target['Type'] == 'Call'][['Strike'] + valid_metrics].copy()
     puts = df_target[df_target['Type'] == 'Put'][['Strike'] + valid_metrics].copy()
 
-    # 重命名列：Call 加 "购_", Put 加 "沽_" (或者用英文 Call_, Put_)
     calls.columns = ['Strike'] + [f"Call_{c}" for c in valid_metrics]
     puts.columns = ['Strike'] + [f"Put_{c}" for c in valid_metrics]
 
-    # 合并 (Outer Join 保证单边报价也能显示)
     df_t = pd.merge(calls, puts, on='Strike', how='outer')
     df_t = df_t.sort_values('Strike').reset_index(drop=True)
-
-    # 填充空值，方便查看
     df_final = df_t.fillna(0)
 
-    # 5. 排列列顺序 (符合交易习惯)
-    # 左侧: Delta -> IV -> Vol -> OI -> Price
-    # 中间: Strike
-    # 右侧: Price -> OI -> Vol -> IV -> Delta
-
-    # 动态生成列列表，防止缺少字段报错
-    left_side = [f"Call_{c}" for c in ['Delta', 'Gamma', 'Vega', 'Theta', 'Rho', 'IV', 'Vol', 'OI', 'Price']]
-    right_side = [f"Put_{c}" for c in ['Price', 'OI', 'Vol', 'IV', 'Rho', 'Theta', 'Vega', 'Gamma', 'Delta']]
+    # 排列列顺序
+    left_side = [f"Call_{c}" for c in ['Delta', 'IV', 'Vol', 'OI', 'Price']]
+    right_side = [f"Put_{c}" for c in ['Price', 'OI', 'Vol', 'IV', 'Delta']]
 
     left_exist = [c for c in left_side if c in df_final.columns]
     right_exist = [c for c in right_side if c in df_final.columns]
@@ -139,27 +126,42 @@ def fetch_and_save_nickel_options(target_contract="ni2602"):
     df_final = df_final[final_cols]
 
     # --- 输出与保存 ---
-
-    # 1. 打印预览
     print(f"\n📊 [{target_contract}] T型报价预览 (中间10档):")
     mid = len(df_final) // 2
     print(df_final.iloc[max(0, mid - 5): min(len(df_final), mid + 5)].to_markdown(index=False, floatfmt=".4f"))
 
-    # 2. 保存到 CSV
     today_str = datetime.now().strftime("%Y%m%d")
-    filename = f"{target_contract}_options_{today_str}.csv"
+    
+    # 构建保存路径
+    if output_dir:
+        os.makedirs(output_dir, exist_ok=True)
+        
+    if save_txt:
+        filename = f"{target_contract}_options_{today_str}.txt"
+        file_path = os.path.join(output_dir, filename) if output_dir else filename
+        print(f"\n💾 [3/4] 正在保存到 TXT 文件...")
+        try:
+            with open(file_path, 'w', encoding='utf-8') as f:
+                f.write(f"[{target_contract}] Option Chain - {today_str}\n\n")
+                f.write(df_final.to_markdown(index=False, floatfmt=".4f"))
+            print(f"✅ [4/4] 成功！脚本已保存至:\n   👉 {os.path.abspath(file_path)}")
+        except Exception as e:
+            print(f"❌ 保存 TXT 失败: {e}")
+    else:
+        filename = f"{target_contract}_options_{today_str}.csv"
+        file_path = os.path.join(output_dir, filename) if output_dir else filename
+        print(f"\n💾 [3/4] 正在保存到 CSV 文件...")
+        try:
+            df_final.to_csv(file_path, index=False, encoding='utf-8-sig')
+            print(f"✅ [4/4] 成功！文件已保存至:\n   👉 {os.path.abspath(file_path)}")
+        except Exception as e:
+            print(f"❌ 保存 CSV 失败: {e}")
 
-    print(f"\n💾 [3/4] 正在保存到本地文件...")
-    try:
-        # utf-8-sig 确保 Excel 打开中文不乱码
-        df_final.to_csv(filename, index=False, encoding='utf-8-sig')
-
-        abs_path = os.path.abspath(filename)
-        print(f"✅ [4/4] 成功！文件已保存至:\n   👉 {abs_path}")
-        print(f"   (共 {len(df_final)} 个行权价)")
-
-    except Exception as e:
-        print(f"❌ 保存文件失败 (可能文件被占用): {e}")
+def fetch_and_save_nickel_options(target_contract="ni2602"):
+    """
+    兼容性函数：获取指定镍合约的完整期权链。
+    """
+    fetch_and_save_options(target_contract, 10, save_txt=False)
 
 
 if __name__ == "__main__":
