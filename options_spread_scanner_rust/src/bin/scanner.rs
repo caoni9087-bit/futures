@@ -3,7 +3,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use clap::Parser;
-use dotenv::dotenv;
+use dotenv;
 use options_spread_scanner::{
     api_config, fetcher, llm, scanner, FormulaType, RiskReward, ScanConfig, SpreadCombo,
 };
@@ -11,7 +11,7 @@ use options_spread_scanner::{
 const RESULT_DIR: &str = "result";
 const DEFAULT_LEVEL: u8 = 2;
 const DEFAULT_TOP: usize = 10;
-const DEFAULT_BATCH: usize = 5;
+const DEFAULT_BATCH: usize = 100;
 
 #[derive(Parser)]
 #[command(name = "spread-scanner")]
@@ -38,14 +38,26 @@ struct Cli {
     #[arg(short, long, default_value = "10")]
     top: usize,
 
-    #[arg(short, long, default_value = "5")]
+    #[arg(short, long, default_value = "100")]
     batch: usize,
 
     #[arg(long)]
     llm: bool,
 
-    #[arg(long, default_value = "0")]
+    #[arg(long, default_value = "100")]
     min_vol: f64,
+
+    /// Minimum abs(delta) for each leg (combos with any leg below this are filtered out)
+    #[arg(long, default_value = "0.05")]
+    min_delta: f64,
+
+    /// Minimum risk-reward ratio (combos below this are filtered out)
+    #[arg(long, default_value = "3.0")]
+    min_rr: f64,
+
+    /// Minimum max profit in yuan (combos below this are filtered out)
+    #[arg(long, default_value = "2000")]
+    min_profit: f64,
 }
 
 fn parse_formulas(s: &str) -> Vec<FormulaType> {
@@ -115,6 +127,8 @@ fn scan_single_product(product: &str, cli: &Cli) -> Option<ProductResult> {
         formulas,
         max_level: cli.level,
         top_n: cli.top,
+        multiplier: api_cfg.multiplier,
+        product: product.to_string(),
     };
 
     let mut months: Vec<String> = options
@@ -133,13 +147,62 @@ fn scan_single_product(product: &str, cli: &Cli) -> Option<ProductResult> {
     let result = scanner::scan(&options, &config);
 
     // Flatten all combos from all formulas and levels
-    let combos: Vec<SpreadCombo> = result
+    let mut combos: Vec<SpreadCombo> = result
         .results
         .values()
         .flat_map(|levels| levels.values())
         .flatten()
         .cloned()
         .collect();
+
+    // Filter by min delta (remove combos where any leg has abs(delta) < threshold)
+    if cli.min_delta > 0.0 {
+        let before = combos.len();
+        combos.retain(|c| c.buy_delta.abs() >= cli.min_delta && c.sell_delta.abs() >= cli.min_delta);
+        let filtered = before - combos.len();
+        if filtered > 0 {
+            eprintln!("   {} 组合因 |delta| < {} 被过滤", filtered, cli.min_delta);
+        }
+    }
+
+    // Filter by combo liquidity: min leg >= min_vol, max leg >= 10 * min_vol
+    if cli.min_vol > 0.0 {
+        let before = combos.len();
+        let threshold_low = cli.min_vol;
+        let threshold_high = cli.min_vol * 10.0;
+        combos.retain(|c| {
+            let min_leg_vol = c.buy_vol.min(c.sell_vol);
+            let max_leg_vol = c.buy_vol.max(c.sell_vol);
+            min_leg_vol >= threshold_low && max_leg_vol >= threshold_high
+        });
+        let filtered = before - combos.len();
+        if filtered > 0 {
+            eprintln!("   {} 组合因流动性不足被过滤 (min<{} 或 max<{})", filtered, threshold_low as i32, threshold_high as i32);
+        }
+    }
+
+    // Filter by min risk-reward ratio
+    if cli.min_rr > 0.0 {
+        let before = combos.len();
+        combos.retain(|c| match &c.risk_reward {
+            RiskReward::Infinite => true,
+            RiskReward::Finite(v) => *v >= cli.min_rr,
+        });
+        let filtered = before - combos.len();
+        if filtered > 0 {
+            eprintln!("   {} 组合因盈亏比 < {} 被过滤", filtered, cli.min_rr);
+        }
+    }
+
+    // Filter by min max profit
+    if cli.min_profit > 0.0 {
+        let before = combos.len();
+        combos.retain(|c| c.max_profit_money >= cli.min_profit);
+        let filtered = before - combos.len();
+        if filtered > 0 {
+            eprintln!("   {} 组合因最大收益 < ¥{:.0} 被过滤", filtered, cli.min_profit);
+        }
+    }
 
     let total = combos.len();
     if total > 0 {
@@ -172,5 +235,514 @@ fn risk_reward_sort_value(combo: &SpreadCombo) -> f64 {
         RiskReward::Infinite => f64::MAX,
         RiskReward::Finite(v) => *v,
     }
+}
+
+/// Format a combo for LLM analysis
+fn format_combo_for_llm(combo: &SpreadCombo) -> String {
+    format!(
+        r#"组合类型: {}
+月份: {}
+买入腿: {} 行权价{} 价格{:.2} IV{:.1}% Delta{:.3}
+卖出腿: {} 行权价{} 价格{:.2} IV{:.1}% Delta{:.3}
+净成本: {:.2}点 (¥{:.0})
+宽度: {:.2}点 (¥{:.0})
+最大收益: ¥{:.0}
+盈亏比: {}"#,
+        combo.direction.label(),
+        combo.month,
+        combo.buy_code, combo.buy_strike, combo.buy_price, combo.buy_iv * 100.0, combo.buy_delta,
+        combo.sell_code, combo.sell_strike, combo.sell_price, combo.sell_iv * 100.0, combo.sell_delta,
+        combo.net_cost, combo.net_cost_money,
+        combo.width, combo.width_money,
+        combo.max_profit_money,
+        combo.risk_reward
+    )
+}
+
+fn main() {
+    // Load .env from multiple possible locations
+    // Try: current dir -> parent dir -> grandparent dir
+    let env_paths = [".env", "../.env", "../../.env"];
+    for path in &env_paths {
+        if dotenv::from_path(path).is_ok() {
+            break;
+        }
+    }
+
+    let cli = Cli::parse();
+
+    // Create result directory
+    fs::create_dir_all(RESULT_DIR).unwrap_or_else(|e| {
+        eprintln!("❌ Cannot create {} directory: {}", RESULT_DIR, e);
+        std::process::exit(1);
+    });
+
+    let products: Vec<&str> = match &cli.symbol {
+        Some(product) => {
+            if api_config::get_api_config(product).is_none() {
+                eprintln!("❌ Unknown product: {}", product);
+                eprintln!("Available: {}", api_config::list_products().join(", "));
+                std::process::exit(1);
+            }
+            vec![product]
+        }
+        None => {
+            let all = api_config::list_products();
+            eprintln!("🔄 Scanning all {} products ...", all.len());
+            all
+        }
+    };
+
+    let mut results: Vec<ProductResult> = Vec::new();
+
+    for product in products {
+        if let Some(result) = scan_single_product(product, &cli) {
+            if !result.combos.is_empty() || cli.symbol.is_some() {
+                results.push(result);
+            }
+        }
+    }
+
+    if results.is_empty() {
+        eprintln!("⚠️ No results found");
+        return;
+    }
+
+    // LLM analysis if enabled
+    let llm_analyses: HashMap<String, String> = if cli.llm {
+        eprintln!("🤖 Running LLM analysis...");
+        let client = llm::LlmClient::from_env();
+
+        // Check if API key is configured
+        if !client.is_configured() {
+            eprintln!("   ❌ VOLCENGINE_API_KEY not found in environment");
+            eprintln!("      Please set VOLCENGINE_API_KEY in .env file or environment");
+            HashMap::new()
+        } else {
+            eprintln!("   ✓ API key configured, Using model: {}", client.model_name());
+
+            // Collect all combos with their descriptions
+            let all_combos: Vec<(String, &SpreadCombo)> = results
+                .iter()
+                .flat_map(|r| r.combos.iter().map(|c| (format_combo_for_llm(c), c)))
+                .collect();
+
+            if all_combos.is_empty() {
+                eprintln!("   No combos to analyze");
+                HashMap::new()
+            } else {
+                eprintln!("   Analyzing {} combos in batches of {}...", all_combos.len(), cli.batch);
+
+                let mut analyses = HashMap::new();
+                for chunk in all_combos.chunks(cli.batch) {
+                    let descriptions: Vec<String> = chunk.iter().map(|(d, _)| d.clone()).collect();
+                    let product = chunk.first().map(|(_, c)| c.product.as_str()).unwrap_or("");
+
+                    match client.analyze_batch(product, &descriptions) {
+                        Ok(batch_analyses) => {
+                            for ((desc, _), analysis) in chunk.iter().zip(batch_analyses.iter()) {
+                                analyses.insert(desc.clone(), analysis.clone());
+                            }
+                            eprintln!("   ✓ Analyzed batch of {} combos", chunk.len());
+                        }
+                        Err(e) => {
+                            eprintln!("   ⚠️ LLM analysis failed: {}", e);
+                            break;
+                        }
+                    }
+                }
+                analyses
+            }
+        }
+    } else {
+        HashMap::new()
+    };
+
+    // Generate output
+    let output_path = PathBuf::from(RESULT_DIR).join(&cli.output);
+    let html = generate_combined_html(&results, &cli, &llm_analyses);
+    let final_path = output_path.with_extension("html");
+    fs::write(&final_path, html).unwrap_or_else(|e| {
+        eprintln!("❌ Cannot write {}: {}", final_path.display(), e);
+        std::process::exit(1);
+    });
+    eprintln!("📄 HTML report saved: {}", final_path.display());
+}
+
+fn generate_combined_html(
+    results: &[ProductResult],
+    cli: &Cli,
+    llm_analyses: &HashMap<String, String>,
+) -> String {
+    let mut html = String::new();
+
+    html.push_str(r#"<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>期权价差组合扫描报告</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f5f7fa; }
+        .container { max-width: 1400px; margin: 0 auto; padding: 20px; }
+        h1 { text-align: center; color: #2c3e50; margin-bottom: 20px; }
+        .summary { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 20px; border-radius: 12px; margin-bottom: 20px; display: flex; justify-content: space-around; }
+        .tab-container { background: white; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+        .tab-nav { display: flex; border-bottom: 1px solid #e9ecef; }
+        .tab-btn { flex: 1; padding: 15px 20px; border: none; background: none; cursor: pointer; font-size: 16px; font-weight: bold; color: #6c757d; transition: all 0.3s; }
+        .tab-btn:hover { background: #f8f9fa; }
+        .tab-btn.active { color: #667eea; border-bottom: 3px solid #667eea; }
+        .tab-content { padding: 20px; }
+        .tab-pane { display: none; }
+        .tab-pane.active { display: block; }
+        .product-section { background: #f8f9fa; border-radius: 12px; margin-bottom: 20px; border: 1px solid #e9ecef; }
+        .product-header { background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%); color: white; padding: 15px 20px; cursor: pointer; display: flex; justify-content: space-between; border-radius: 12px 12px 0 0; }
+        .formula-section { margin-bottom: 20px; border: 1px solid #e9ecef; border-radius: 8px; }
+        .formula-header { padding: 12px 16px; cursor: pointer; font-weight: bold; }
+        .formula-costwidth { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; }
+        .formula-ivskew { background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); color: white; }
+        .formula-delta { background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%); color: white; }
+        .level-content { max-height: 0; overflow: hidden; }
+        .level-content.expanded { max-height: none; }
+        .combo-card { padding: 16px; border-bottom: 1px solid #eee; background: white; }
+        .combo-card:last-child { border-bottom: none; border-radius: 0 0 8px 8px; }
+        .combo-header { display: flex; justify-content: space-between; margin-bottom: 10px; }
+        .combo-type { font-weight: bold; }
+        .level-1 { background: #d4edda; color: #155724; padding: 3px 10px; border-radius: 15px; font-size: 11px; }
+        .level-2 { background: #fff3cd; color: #856404; padding: 3px 10px; border-radius: 15px; font-size: 11px; }
+        .level-3 { background: #f8d7da; color: #721c24; padding: 3px 10px; border-radius: 15px; font-size: 11px; }
+        .combo-details { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .leg { background: #f8f9fa; padding: 10px; border-radius: 6px; }
+        .leg-title { font-weight: bold; margin-bottom: 6px; }
+        .leg-row { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 3px; }
+        .combo-metrics { display: flex; flex-wrap: wrap; gap: 12px; background: #e9ecef; padding: 8px 12px; border-radius: 6px; }
+        .rr-infinite { background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; font-weight: bold; }
+        .rr-high { color: #28a745; font-weight: bold; }
+        .rr-good { color: #17a2b8; font-weight: bold; }
+        .toggle { transition: transform 0.3s; }
+        .collapsed .toggle { transform: rotate(-90deg); }
+        .product-tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; background: #667eea; color: white; margin-left: 8px; }
+        .llm-analysis { margin-top: 12px; padding: 12px; background: linear-gradient(135deg, #e8f4f8 0%, #f0f7ff 100%); border-left: 4px solid #667eea; border-radius: 0 6px 6px 0; font-size: 13px; line-height: 1.6; }
+        .llm-title { font-weight: bold; color: #667eea; margin-bottom: 6px; }
+    </style>
+    <script>
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+            document.querySelectorAll('.tab-pane').forEach(pane => pane.classList.remove('active'));
+            document.getElementById('tab-btn-' + tabName).classList.add('active');
+            document.getElementById('tab-' + tabName).classList.add('active');
+        }
+        function toggleLevel(id) {
+            const content = document.getElementById('level-content-' + id);
+            const header = document.getElementById('formula-header-' + id);
+            if (content.classList.contains('expanded')) {
+                content.classList.remove('expanded');
+                header.classList.add('collapsed');
+            } else {
+                content.classList.add('expanded');
+                header.classList.remove('collapsed');
+            }
+        }
+    </script>
+</head>
+<body>
+    <div class="container">
+        <h1>📊 期权价差组合扫描报告</h1>
+"#);
+
+    // Summary
+    let total_products = results.len();
+    let total_combos: usize = results.iter().map(|r| r.combos.len()).sum();
+    html.push_str(&format!(
+        r#"        <div class="summary">
+            <div>扫描品种: <strong>{}</strong></div>
+            <div>匹配组合: <strong>{}</strong></div>
+        </div>
+"#,
+        total_products, total_combos
+    ));
+
+    // Tab container
+    html.push_str(r#"        <div class="tab-container">
+            <div class="tab-nav">
+                <button class="tab-btn active" onclick="switchTab('product')" id="tab-btn-product">📁 按品种聚合</button>
+                <button class="tab-btn" onclick="switchTab('ranking')" id="tab-btn-ranking">🏆 全部按盈亏比</button>
+            </div>
+"#);
+
+    // Tab 1: Group by Product (existing logic)
+    html.push_str(r#"            <div id="tab-product" class="tab-content tab-pane active">
+"#);
+
+    for (idx, result) in results.iter().enumerate() {
+        html.push_str(&format!(
+            r#"                <div class="product-section">
+                    <div class="product-header">
+                        <span>📈 {} ({})</span>
+                        <span>{} 组合</span>
+                    </div>
+"#,
+            result.product, result.exchange, result.combos.len()
+        ));
+
+        if result.combos.is_empty() {
+            html.push_str(r#"                    <div style="padding:20px;text-align:center;">无匹配组合</div>
+"#);
+        } else {
+            let formula_groups = group_by_formula(&result.combos);
+
+            for formula in [FormulaType::CostWidth, FormulaType::IvSkew, FormulaType::Delta] {
+                let mut combos_for_formula = match formula_groups.get(&formula) {
+                    Some(c) => c.clone(),
+                    None => continue,
+                };
+
+                if combos_for_formula.is_empty() {
+                    continue;
+                }
+
+                combos_for_formula.sort_by(|a, b| {
+                    let a_val = risk_reward_sort_value(a);
+                    let b_val = risk_reward_sort_value(b);
+                    b_val.partial_cmp(&a_val).unwrap_or(std::cmp::Ordering::Equal)
+                });
+
+                let formula_names = ["成本宽度比", "IV偏度套利", "Delta胜率搭配"];
+                let formula_idx = match formula {
+                    FormulaType::CostWidth => 0,
+                    FormulaType::IvSkew => 1,
+                    FormulaType::Delta => 2,
+                };
+                let formula_class = match formula {
+                    FormulaType::CostWidth => "formula-costwidth",
+                    FormulaType::IvSkew => "formula-ivskew",
+                    FormulaType::Delta => "formula-delta",
+                };
+
+                let section_id = format!("p{}-{}", idx, formula_idx);
+                html.push_str(&format!(
+                    r#"                    <div class="formula-section">
+                        <div id="formula-header-{}" class="formula-header {} collapsed" onclick="toggleLevel('{}')">
+                            <span>📊 {} ({})</span>
+                            <span class="toggle">▼</span>
+                        </div>
+                        <div id="level-content-{}" class="level-content">
+"#,
+                    section_id, formula_class, section_id, formula_names[formula_idx], combos_for_formula.len(), section_id
+                ));
+
+                for combo in &combos_for_formula {
+                    let level_class = match combo.level {
+                        1 => "level-1",
+                        2 => "level-2",
+                        3 => "level-3",
+                        _ => "level-3",
+                    };
+
+                    let rr_display = match &combo.risk_reward {
+                        RiskReward::Infinite => "∞".to_string(),
+                        RiskReward::Finite(v) => format!("{:.2}", v),
+                    };
+                    let rr_highlight = match &combo.risk_reward {
+                        RiskReward::Infinite => "rr-infinite",
+                        RiskReward::Finite(v) if *v >= 3.0 => "rr-high",
+                        RiskReward::Finite(v) if *v >= 2.0 => "rr-good",
+                        _ => "",
+                    };
+
+                    html.push_str(&format!(
+                        r#"                        <div class="combo-card">
+                            <div class="combo-header">
+                                <span class="combo-type">{} {}</span>
+                                <span class="{}">{}级</span>
+                            </div>
+                            <div class="combo-details">
+                                <div class="leg">
+                                    <div class="leg-title">📥 买入腿</div>
+                                    <div class="leg-row"><span>代码</span><span>{}</span></div>
+                                    <div class="leg-row"><span>行权价</span><span>{}</span></div>
+                                    <div class="leg-row"><span>价格</span><span>{}</span></div>
+                                    <div class="leg-row"><span>IV</span><span>{:.2}%</span></div>
+                                    <div class="leg-row"><span>Delta</span><span>{:.4}</span></div>
+                                </div>
+                                <div class="leg">
+                                    <div class="leg-title">📤 卖出腿</div>
+                                    <div class="leg-row"><span>代码</span><span>{}</span></div>
+                                    <div class="leg-row"><span>行权价</span><span>{}</span></div>
+                                    <div class="leg-row"><span>价格</span><span>{}</span></div>
+                                    <div class="leg-row"><span>IV</span><span>{:.2}%</span></div>
+                                    <div class="leg-row"><span>Delta</span><span>{:.4}</span></div>
+                                </div>
+                            </div>
+                            <div class="combo-metrics">
+                                <span class="{}">📊 盈亏比: <strong>{}</strong></span>
+                                <span>💰 净成本: <strong>{:.2}</strong> (¥{:.0})</span>
+                                <span>📏 宽度: <strong>{:.2}</strong> (¥{:.0})</span>
+                                <span>🏆 最大收益: <strong>¥{:.0}</strong></span>
+                            </div>"#,
+                        combo.direction.label(),
+                        combo.month,
+                        level_class,
+                        combo.level,
+                        combo.buy_code,
+                        combo.buy_strike,
+                        combo.buy_price,
+                        combo.buy_iv * 100.0,
+                        combo.buy_delta,
+                        combo.sell_code,
+                        combo.sell_strike,
+                        combo.sell_price,
+                        combo.sell_iv * 100.0,
+                        combo.sell_delta,
+                        rr_highlight,
+                        rr_display,
+                        combo.net_cost,
+                        combo.net_cost_money,
+                        combo.width,
+                        combo.width_money,
+                        combo.max_profit_money
+                    ));
+
+                    // Add LLM analysis if available
+                    let combo_key = format_combo_for_llm(combo);
+                    if let Some(analysis) = llm_analyses.get(&combo_key) {
+                        html.push_str(&format!(
+                            r#"
+                            <div class="llm-analysis">
+                                <div class="llm-title">🤖 AI分析</div>
+                                <div>{}</div>
+                            </div>"#,
+                            analysis.replace('\n', "<br>")
+                        ));
+                    }
+
+                    html.push_str("\n                        </div>\n");
+                }
+
+                html.push_str("                    </div>\n                </div>\n");
+            }
+        }
+
+        html.push_str("            </div>\n");
+    }
+
+    html.push_str("        </div>\n"); // End tab-product
+
+    // Tab 2: All combos sorted by risk-reward
+    // Collect all combos and sort by risk-reward first so we know the count
+    let mut all_combos: Vec<&SpreadCombo> = results.iter().flat_map(|r| r.combos.iter()).collect();
+    all_combos.sort_by(|a, b| {
+        let a_val = risk_reward_sort_value(a);
+        let b_val = risk_reward_sort_value(b);
+        b_val.partial_cmp(&a_val).unwrap_or(std::cmp::Ordering::Equal)
+    });
+
+    html.push_str(&format!(r#"            <div id="tab-ranking" class="tab-content tab-pane">
+                <div class="formula-section">
+                    <div class="formula-header" style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); color: white; cursor: default;">
+                        <span>🏆 全部组合按盈亏比排序 (共{}个)</span>
+                    </div>
+                    <div class="level-content expanded">
+"#, all_combos.len()));
+
+    for combo in &all_combos {
+        let level_class = match combo.level {
+            1 => "level-1",
+            2 => "level-2",
+            3 => "level-3",
+            _ => "level-3",
+        };
+
+        let rr_display = match &combo.risk_reward {
+            RiskReward::Infinite => "∞".to_string(),
+            RiskReward::Finite(v) => format!("{:.2}", v),
+        };
+        let rr_highlight = match &combo.risk_reward {
+            RiskReward::Infinite => "rr-infinite",
+            RiskReward::Finite(v) if *v >= 3.0 => "rr-high",
+            RiskReward::Finite(v) if *v >= 2.0 => "rr-good",
+            _ => "",
+        };
+
+        html.push_str(&format!(
+            r#"                    <div class="combo-card">
+                        <div class="combo-header">
+                            <span class="combo-type">{} {} <span class="product-tag">{}</span></span>
+                            <span class="{}">{}级</span>
+                        </div>
+                        <div class="combo-details">
+                            <div class="leg">
+                                <div class="leg-title">📥 买入腿</div>
+                                <div class="leg-row"><span>代码</span><span>{}</span></div>
+                                <div class="leg-row"><span>行权价</span><span>{}</span></div>
+                                <div class="leg-row"><span>价格</span><span>{}</span></div>
+                                <div class="leg-row"><span>IV</span><span>{:.2}%</span></div>
+                                <div class="leg-row"><span>Delta</span><span>{:.4}</span></div>
+                            </div>
+                            <div class="leg">
+                                <div class="leg-title">📤 卖出腿</div>
+                                <div class="leg-row"><span>代码</span><span>{}</span></div>
+                                <div class="leg-row"><span>行权价</span><span>{}</span></div>
+                                <div class="leg-row"><span>价格</span><span>{}</span></div>
+                                <div class="leg-row"><span>IV</span><span>{:.2}%</span></div>
+                                <div class="leg-row"><span>Delta</span><span>{:.4}</span></div>
+                            </div>
+                        </div>
+                        <div class="combo-metrics">
+                            <span class="{}">📊 盈亏比: <strong>{}</strong></span>
+                            <span>💰 净成本: <strong>{:.2}</strong> (¥{:.0})</span>
+                            <span>📏 宽度: <strong>{:.2}</strong> (¥{:.0})</span>
+                            <span>🏆 最大收益: <strong>¥{:.0}</strong></span>
+                        </div>"#,
+            combo.direction.label(),
+            combo.month,
+            combo.product,
+            level_class,
+            combo.level,
+            combo.buy_code,
+            combo.buy_strike,
+            combo.buy_price,
+            combo.buy_iv * 100.0,
+            combo.buy_delta,
+            combo.sell_code,
+            combo.sell_strike,
+            combo.sell_price,
+            combo.sell_iv * 100.0,
+            combo.sell_delta,
+            rr_highlight,
+            rr_display,
+            combo.net_cost,
+            combo.net_cost_money,
+            combo.width,
+            combo.width_money,
+            combo.max_profit_money
+        ));
+
+        // Add LLM analysis if available
+        let combo_key = format_combo_for_llm(combo);
+        if let Some(analysis) = llm_analyses.get(&combo_key) {
+            html.push_str(&format!(
+                r#"
+                        <div class="llm-analysis">
+                            <div class="llm-title">🤖 AI分析</div>
+                            <div>{}</div>
+                        </div>"#,
+                analysis.replace('\n', "<br>")
+            ));
+        }
+
+        html.push_str("\n                    </div>\n");
+    }
+
+    html.push_str(r#"                </div>
+            </div>
+        </div>
+"#);
+
+    html.push_str("    </div>\n"); // End tab-container
+    html.push_str("    </div>\n</body>\n</html>\n");
+
+    html
 }
 

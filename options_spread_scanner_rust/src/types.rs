@@ -119,6 +119,7 @@ pub struct OptionData {
 pub struct SpreadCombo {
     pub direction: SpreadDirection,
     pub month: String,
+    pub product: String,
     pub formula: FormulaType,
     pub level: u8,
     pub level_name: String,
@@ -128,16 +129,23 @@ pub struct SpreadCombo {
     pub width: f64,
     pub max_profit: f64,
     pub risk_reward: RiskReward,
+    /// Real money values (points * multiplier)
+    pub net_cost_money: f64,
+    pub width_money: f64,
+    pub max_profit_money: f64,
+    pub multiplier: f64,
     pub buy_code: String,
     pub buy_strike: f64,
     pub buy_price: f64,
     pub buy_iv: f64,
     pub buy_delta: f64,
+    pub buy_vol: f64,
     pub sell_code: String,
     pub sell_strike: f64,
     pub sell_price: f64,
     pub sell_iv: f64,
     pub sell_delta: f64,
+    pub sell_vol: f64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -197,6 +205,10 @@ pub struct ScanConfig {
     pub max_level: u8,
     #[serde(default = "default_top_n")]
     pub top_n: usize,
+    #[serde(default = "default_multiplier")]
+    pub multiplier: f64,
+    #[serde(default)]
+    pub product: String,
 }
 
 fn default_max_level() -> u8 {
@@ -205,6 +217,10 @@ fn default_max_level() -> u8 {
 
 fn default_top_n() -> usize {
     10
+}
+
+fn default_multiplier() -> f64 {
+    1.0
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

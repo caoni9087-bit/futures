@@ -19,7 +19,7 @@ Step 3: 板块轮动分析
 Step 4: 品种精选 (并行五步 - 必须全部运行)
   ├── 4a: 宏观新闻筛选
   ├── 4b: 技术面筛选
-  ├── 4c: 期权数据筛选
+  ├── 4c: 期权数据筛选 (含中金所 IF/IH/IM)
   ├── 4d: 社交媒体筛选 (Twitter/Weibo)
   └── 4e: 威科夫技术分析
   → 运行 step4_merge.py 取并集，多维度出现权重更高
@@ -108,6 +108,9 @@ python scripts/step0_global.py -o output/$(date +%Y%m%d)_review
 | 中国 | A50 ETF | 2823.HK | A股预期 |
 | 中国 | 中国大盘ETF | FXI | 中国资产 |
 | 中国 | 中概科技ETF | KWEB | 中概股 |
+| 中国 | 沪深300指数 | 000300.SS | IF标的 |
+| 中国 | 上证50指数 | 000016.SS | IH标的 |
+| 中国 | 中证1000指数 | 000852.SS | IM标的 |
 
 ### 工作流程 (Agent-Driven)
 
@@ -317,7 +320,7 @@ Agent 分析需回答 (Language: Chinese):
 
 ### Step 4c: 期权数据筛选
 
-**目标**: 通过期权数据识别市场情绪极端值。
+**目标**: 通过期权数据识别市场情绪极端值 (覆盖 SHFE, DCE, CZCE, INE, GFEX, CFFEX)。
 
 1. **获取数据**:
 
@@ -487,6 +490,7 @@ Agent 分析需回答 (Language: Chinese):
 2. **Agent分析 (Language: Chinese)**:
    - 读取 `poly_prompt.md`，寻找与该品种高度相关的预测合约。
    - 提取每个预测合约的 **Yes/No 概率** 和 **具体价格目标**。
+   - **核心任务**: Agent 必须综合上述数据，生成深度分析内容并 **彻底替换** 结果文件中的 `<!-- AGENT_ANALYSIS_START -->` 和 `<!-- AGENT_ANALYSIS_END -->` 之间的占位符内容。
    - **注意**: Polymarket 价格基于美元 (USD)，国内期货基于人民币 (RMB)。
    - **禁止混淆**: 严禁直接对比数值，必须进行汇率换算后再对比涨幅空间。
 

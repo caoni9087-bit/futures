@@ -1,7 +1,8 @@
 use std::env;
 
 const DEFAULT_MODEL: &str = "ep-20251128143024-n2djf";
-const DEFAULT_TIMEOUT: u64 = 120;
+const DEFAULT_TIMEOUT: u64 = 300;
+const API_ENDPOINT: &str = "https://ark.cn-beijing.volces.com/api/v3/chat/completions";
 
 pub struct LlmClient {
     api_key: Option<String>,
@@ -12,16 +13,22 @@ pub struct LlmClient {
 impl LlmClient {
     pub fn from_env() -> Self {
         LlmClient {
-            api_key: env::var("VOLCENGINE_API_KEY")
-                .ok()
-                .or_else(|| env::var("OPENAI_API_KEY").ok()),
+            api_key: env::var("VOLCENGINE_API_KEY").ok(),
             model: env::var("VOLCENGINE_MODEL_SEED")
                 .ok()
-                .unwrap_or_else(|| {
-                    env::var("LLM_MODEL").ok().unwrap_or_else(|| DEFAULT_MODEL.to_string())
-                }),
+                .unwrap_or_else(|| DEFAULT_MODEL.to_string()),
             timeout: env::var("LLM_TIMEOUT").ok().and_then(|s| s.parse().ok()).unwrap_or(DEFAULT_TIMEOUT),
         }
+    }
+
+    /// Check if API key is configured
+    pub fn is_configured(&self) -> bool {
+        self.api_key.is_some()
+    }
+
+    /// Get the model name being used
+    pub fn model_name(&self) -> &str {
+        &self.model
     }
 
     /// Analyze multiple combos in a single API call (batch mode)
@@ -43,13 +50,8 @@ impl LlmClient {
             .collect::<Vec<_>>()
             .join("\n\n");
 
-        let system_prompt = r#"你是期权交易专家。分析给定的多个价差组合，对每个组合简要说明：
-1. 结构和风险收益特征
-2. 适合的市场环境
-3. 主要风险点
-
-用2-3句话简洁回答每个组合。
-格式要求：每个组合的分析以【组合N分析】开头，分析内容紧随其后。"#;
+        let system_prompt = r#"你是期权交易专家。分析给定的多个价差组合，对每个组合用1-2句话简要说明结构特征、适合市场环境和主要风险点。
+格式要求：每个组合的分析以【组合N分析】开头，分析内容紧随其后，简洁明了。"#;
 
         let user_prompt = format!(
             "品种: {}\n\n共{}个组合需要分析：\n\n{}",
@@ -61,9 +63,6 @@ impl LlmClient {
             .build()
             .map_err(|e| format!("HTTP client error: {}", e))?;
 
-        // VolcEngine uses OpenAI-compatible endpoint
-        let url = "https://ark.cn-beijing.volces.com/api/v3/chat/completions";
-
         let body = serde_json::json!({
             "model": self.model,
             "messages": [
@@ -74,7 +73,7 @@ impl LlmClient {
         });
 
         let resp = client
-            .post(url)
+            .post(API_ENDPOINT)
             .header("Content-Type", "application/json")
             .header("Authorization", format!("Bearer {}", api_key))
             .json(&body)

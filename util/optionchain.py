@@ -3,7 +3,7 @@ import pandas as pd
 import time
 from datetime import datetime
 import os
-from options_api_config import get_api_config
+from .options_api_config import get_api_config
 
 # --- 显示设置 ---
 pd.set_option('display.max_rows', None)
@@ -54,8 +54,13 @@ def fetch_and_save_options(symbol: str, target_contract: str = None):
             "variety": variety  # 使用动态品种代码
         }
 
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            "Referer": "https://quote.eastmoney.com/"
+        }
+
         try:
-            resp = requests.get(base_url, params=params, timeout=5)
+            resp = requests.get(base_url, params=params, headers=headers, timeout=5)
             if resp.status_code != 200:
                 print(f"❌ 请求失败: HTTP {resp.status_code}")
                 break
@@ -87,8 +92,16 @@ def fetch_and_save_options(symbol: str, target_contract: str = None):
     # 提取标的 (如从 ni2602C100000 提取 ni2602)
     df['标的'] = df['dm'].str.extract(r'([a-zA-Z]+\d{4})')
 
+    # CFFEX 特殊处理: IF->IO, IH->HO, IM->MO
+    cffex_map = {'if': 'io', 'ih': 'ho', 'im': 'mo'}
+    normalized_target = target_contract.lower()
+    for u, o in cffex_map.items():
+        if normalized_target.startswith(u):
+            normalized_target = normalized_target.replace(u, o, 1)
+            break
+
     # 过滤掉非目标月份的数据
-    df_target = df[df['标的'] == target_contract].copy()
+    df_target = df[df['标的'].str.lower() == normalized_target].copy()
 
     if df_target.empty:
         print(f"⚠️ 警告: API 返回了数据，但没有找到 [{target_contract}]。")

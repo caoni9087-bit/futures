@@ -3,12 +3,15 @@ pub struct ApiConfig {
     pub variety: u32,
     pub exchange: String,
     pub product_name: String,
+    /// 合约乘数 (吨/手 or 桶/手 etc.) — option price * multiplier = real cost per contract
+    pub multiplier: f64,
 }
 
 struct ExchangeConfig {
     code: u32,
     exchange: &'static str,
-    products: &'static [(&'static str, u32)],
+    /// (product_name, variety_code, contract_multiplier)
+    products: &'static [(&'static str, u32, f64)],
 }
 
 const EXCHANGES: &[ExchangeConfig] = &[
@@ -17,10 +20,10 @@ const EXCHANGES: &[ExchangeConfig] = &[
         code: 151,
         exchange: "上期所 (SHFE)",
         products: &[
-            ("沪铜", 1), ("橡胶", 2), ("沪金", 3), ("沪铝", 4), ("沪锌", 5),
-            ("螺纹钢", 6), ("沪银", 7), ("丁二烯胶", 8), ("沪铅", 9), ("沪镍", 10),
-            ("沪锡", 11), ("氧化铝", 12), ("铸造铝", 13), ("胶版纸", 14),
-            ("燃油", 15), ("沥青", 16), ("纸浆", 17),
+            ("沪铜", 1, 5.0), ("橡胶", 2, 10.0), ("沪金", 3, 1000.0), ("沪铝", 4, 5.0), ("沪锌", 5, 5.0),
+            ("螺纹钢", 6, 10.0), ("沪银", 7, 15.0), ("丁二烯胶", 8, 5.0), ("沪铅", 9, 5.0), ("沪镍", 10, 1.0),
+            ("沪锡", 11, 1.0), ("氧化铝", 12, 20.0), ("铸造铝", 13, 5.0), ("胶版纸", 14, 10.0),
+            ("燃油", 15, 10.0), ("沥青", 16, 10.0), ("纸浆", 17, 10.0),
         ],
     },
     // 大商所 (DCE) - 140
@@ -28,10 +31,10 @@ const EXCHANGES: &[ExchangeConfig] = &[
         code: 140,
         exchange: "大商所 (DCE)",
         products: &[
-            ("豆粕", 1), ("玉米", 2), ("铁矿石", 3), ("LPG", 4), ("聚丙烯", 5),
-            ("PVC", 6), ("塑料", 7), ("棕榈油", 8), ("豆一", 9), ("豆二", 10),
-            ("豆油", 11), ("乙二醇", 12), ("苯乙烯", 13), ("鸡蛋", 14),
-            ("淀粉", 15), ("生猪", 16), ("原木", 17), ("纯苯", 18), ("焦煤", 19),
+            ("豆粕", 1, 10.0), ("玉米", 2, 10.0), ("铁矿石", 3, 100.0), ("LPG", 4, 20.0), ("聚丙烯", 5, 5.0),
+            ("PVC", 6, 5.0), ("塑料", 7, 5.0), ("棕榈油", 8, 10.0), ("豆一", 9, 10.0), ("豆二", 10, 10.0),
+            ("豆油", 11, 10.0), ("乙二醇", 12, 10.0), ("苯乙烯", 13, 5.0), ("鸡蛋", 14, 5.0),
+            ("淀粉", 15, 10.0), ("生猪", 16, 16.0), ("原木", 17, 10.0), ("纯苯", 18, 5.0), ("焦煤", 19, 60.0),
         ],
     },
     // 郑商所 (CZCE) - 141
@@ -39,24 +42,32 @@ const EXCHANGES: &[ExchangeConfig] = &[
         code: 141,
         exchange: "郑商所 (CZCE)",
         products: &[
-            ("白糖", 1), ("棉花", 2), ("甲醇", 3), ("PTA", 4), ("菜粕", 5),
-            ("动力煤", 6), ("菜油", 7), ("花生", 8), ("对二甲苯", 9), ("烧碱", 10),
-            ("硅铁", 11), ("锰硅", 12), ("苹果", 13), ("尿素", 14), ("纯碱", 15),
-            ("短纤", 16), ("玻璃", 17), ("红枣", 18), ("瓶片", 19), ("丙烯", 20),
+            ("白糖", 1, 10.0), ("棉花", 2, 5.0), ("甲醇", 3, 10.0), ("PTA", 4, 5.0), ("菜粕", 5, 10.0),
+            ("动力煤", 6, 100.0), ("菜油", 7, 10.0), ("花生", 8, 5.0), ("对二甲苯", 9, 5.0), ("烧碱", 10, 20.0),
+            ("硅铁", 11, 5.0), ("锰硅", 12, 5.0), ("苹果", 13, 10.0), ("尿素", 14, 20.0), ("纯碱", 15, 20.0),
+            ("短纤", 16, 5.0), ("玻璃", 17, 20.0), ("红枣", 18, 5.0), ("瓶片", 19, 5.0), ("丙烯", 20, 5.0),
         ],
     },
     // 上期能源 (INE) - 163
     ExchangeConfig {
         code: 163,
         exchange: "上期能源 (INE)",
-        products: &[("原油", 1)],
+        products: &[("原油", 1, 1000.0)],
     },
     // 广期所 (GFEX) - 226
     ExchangeConfig {
         code: 226,
         exchange: "广期所 (GFEX)",
         products: &[
-            ("工业硅", 1), ("碳酸锂", 2), ("多晶硅", 3), ("铂", 4), ("钯", 5),
+            ("工业硅", 1, 5.0), ("碳酸锂", 2, 1.0), ("多晶硅", 3, 3.0), ("铂", 4, 1.0), ("钯", 5, 1.0),
+        ],
+    },
+    // 中金所 (CFFEX) - 221
+    ExchangeConfig {
+        code: 221,
+        exchange: "中金所 (CFFEX)",
+        products: &[
+            ("沪深300", 1, 300.0), ("中证1000", 2, 1000.0), ("上证50", 3, 50.0),
         ],
     },
 ];
@@ -82,6 +93,8 @@ const SYMBOL_MAP: &[(&str, &str)] = &[
     ("sc", "原油"),
     // GFEX
     ("si", "工业硅"), ("lc", "碳酸锂"), ("pc", "多晶硅"), ("pt", "铂"), ("pd", "钯"),
+    // CFFEX
+    ("if", "沪深300"), ("im", "中证1000"), ("ih", "上证50"),
 ];
 
 /// Resolve a symbol or Chinese name to the canonical Chinese name
@@ -97,7 +110,7 @@ fn resolve_name(input: &str) -> Option<&'static str> {
 
     // Try direct Chinese name match
     for ex in EXCHANGES {
-        for &(name, _) in ex.products {
+        for &(name, _, _) in ex.products {
             if name == input {
                 return Some(name);
             }
@@ -111,13 +124,14 @@ pub fn get_api_config(input: &str) -> Option<ApiConfig> {
     let product_name = resolve_name(input)?;
 
     for ex in EXCHANGES {
-        for &(name, variety) in ex.products {
+        for &(name, variety, multiplier) in ex.products {
             if name == product_name {
                 return Some(ApiConfig {
                     base_url: format!("https://futsseapi.eastmoney.com/list/option/{}", ex.code),
                     variety,
                     exchange: ex.exchange.to_string(),
                     product_name: product_name.to_string(),
+                    multiplier,
                 });
             }
         }
@@ -128,7 +142,7 @@ pub fn get_api_config(input: &str) -> Option<ApiConfig> {
 pub fn list_products() -> Vec<&'static str> {
     let mut out = Vec::new();
     for ex in EXCHANGES {
-        for &(name, _) in ex.products {
+        for &(name, _, _) in ex.products {
             out.push(name);
         }
     }

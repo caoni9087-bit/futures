@@ -22,6 +22,8 @@ SYMBOL_TO_NAME = {
     'sc': '原油',
     # GFEX
     'si': '工业硅', 'lc': '碳酸锂', 'pc': '多晶硅', 'pt': '铂', 'pd': '钯',
+    # CFFEX
+    'if': '沪深300', 'im': '中证1000', 'ih': '上证50',
 }
 
 OPTIONS_API_CONFIG = {
@@ -120,6 +122,16 @@ OPTIONS_API_CONFIG = {
             '多晶硅': 3,
             '铂': 4,
             '钯': 5,
+        }
+    },
+    # 中金所 (CFFEX)
+    221: {
+        'exchange': '中金所 (CFFEX)',
+        'base_url': 'https://futsseapi.eastmoney.com/list/option/221',
+        'products': {
+            '沪深300': 1,
+            '中证1000': 2,
+            '上证50': 3,
         }
     },
 }

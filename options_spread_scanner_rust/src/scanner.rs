@@ -19,6 +19,8 @@ fn check_pair(
     direction: SpreadDirection,
     formula: FormulaType,
     max_level: u8,
+    multiplier: f64,
+    product: &str,
 ) -> Option<SpreadCombo> {
     // Basic filters
     if buy.price <= 0.0 || sell.price <= 0.0 || buy.strike == sell.strike {
@@ -41,15 +43,23 @@ fn check_pair(
         return None;
     }
 
-    let net_cost = buy.price - sell.price;
-    let width = (sell.strike - buy.strike).abs();
-    let max_profit = if net_cost > 0.0 {
-        width - net_cost
+    // Point-based values (for ratio calculations)
+    let net_cost_points = buy.price - sell.price;
+    let width_points = (sell.strike - buy.strike).abs();
+    let max_profit_points = if net_cost_points > 0.0 {
+        width_points - net_cost_points
     } else {
-        width + net_cost.abs()
+        width_points + net_cost_points.abs()
     };
-    let risk_reward = if net_cost > 0.0 {
-        RiskReward::Finite((max_profit / net_cost * 100.0).round() / 100.0)
+
+    // Real money values (points * multiplier = yuan per contract)
+    let net_cost_money = net_cost_points * multiplier;
+    let width_money = width_points * multiplier;
+    let max_profit_money = max_profit_points * multiplier;
+
+    // Risk-reward based on net cost
+    let risk_reward = if net_cost_money > 0.0 {
+        RiskReward::Finite((max_profit_money / net_cost_money * 100.0).round() / 100.0)
     } else {
         RiskReward::Infinite
     };
@@ -57,25 +67,32 @@ fn check_pair(
     Some(SpreadCombo {
         direction,
         month: buy.month.clone(),
+        product: product.to_string(),
         formula,
         level,
         level_name: level_name(formula, level).to_string(),
         desc,
         value,
-        net_cost: (net_cost * 100.0).round() / 100.0,
-        width: (width * 100.0).round() / 100.0,
-        max_profit: (max_profit * 100.0).round() / 100.0,
+        net_cost: (net_cost_points * 100.0).round() / 100.0,
+        width: (width_points * 100.0).round() / 100.0,
+        max_profit: (max_profit_points * 100.0).round() / 100.0,
         risk_reward,
+        net_cost_money: (net_cost_money * 100.0).round() / 100.0,
+        width_money: (width_money * 100.0).round() / 100.0,
+        max_profit_money: (max_profit_money * 100.0).round() / 100.0,
+        multiplier,
         buy_code: buy.code.clone(),
         buy_strike: buy.strike,
         buy_price: buy.price,
         buy_iv: buy.iv,
         buy_delta: buy.delta,
+        buy_vol: buy.volume,
         sell_code: sell.code.clone(),
         sell_strike: sell.strike,
         sell_price: sell.price,
         sell_iv: sell.iv,
         sell_delta: sell.delta,
+        sell_vol: sell.volume,
     })
 }
 
@@ -130,7 +147,7 @@ pub fn scan(options: &[OptionData], config: &ScanConfig) -> ScanResult {
                     }
                     for &formula in &config.formulas {
                         if let Some(combo) =
-                            check_pair(buy, sell, SpreadDirection::BullCall, formula, config.max_level)
+                            check_pair(buy, sell, SpreadDirection::BullCall, formula, config.max_level, config.multiplier, &config.product)
                         {
                             let key = serde_json::to_value(formula)
                                 .unwrap()
@@ -159,7 +176,7 @@ pub fn scan(options: &[OptionData], config: &ScanConfig) -> ScanResult {
                     }
                     for &formula in &config.formulas {
                         if let Some(combo) =
-                            check_pair(buy, sell, SpreadDirection::BearPut, formula, config.max_level)
+                            check_pair(buy, sell, SpreadDirection::BearPut, formula, config.max_level, config.multiplier, &config.product)
                         {
                             let key = serde_json::to_value(formula)
                                 .unwrap()
@@ -231,6 +248,8 @@ mod tests {
             formulas: vec![FormulaType::CostWidth],
             max_level: 4,
             top_n: 10,
+            multiplier: 10.0,
+            product: "test".to_string(),
         };
         let result = scan(&options, &config);
         let cw = result.results.get("cost_width").unwrap();
@@ -258,6 +277,8 @@ mod tests {
             formulas: vec![FormulaType::CostWidth],
             max_level: 4,
             top_n: 10,
+            multiplier: 10.0,
+            product: "test".to_string(),
         };
         let result = scan(&options, &config);
         let cw = result.results.get("cost_width").unwrap();
@@ -283,6 +304,8 @@ mod tests {
             formulas: vec![FormulaType::CostWidth],
             max_level: 2, // Only allow level 1 and 2
             top_n: 10,
+            multiplier: 10.0,
+            product: "test".to_string(),
         };
         let result = scan(&options, &config);
         let cw = result.results.get("cost_width").unwrap();
@@ -307,6 +330,8 @@ mod tests {
             formulas: vec![FormulaType::CostWidth],
             max_level: 4,
             top_n: 5,
+            multiplier: 10.0,
+            product: "test".to_string(),
         };
         let result = scan(&options, &config);
         let cw = result.results.get("cost_width").unwrap();

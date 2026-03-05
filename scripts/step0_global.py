@@ -67,6 +67,11 @@ YFINANCE_SYMBOLS = {
     "A50_ETF": {"symbol": "2823.HK", "name": "A50 ETF (港股)", "impact": "A股预期"},
     "FXI": {"symbol": "FXI", "name": "中国大盘ETF", "impact": "中国资产"},
     "KWEB": {"symbol": "KWEB", "name": "中国科技ETF", "impact": "中概股"},
+    
+    # CFFEX 标的指数
+    "CSI300": {"symbol": "000300.SS", "name": "沪深300指数", "impact": "IF标的/大盘大盘蓝筹"},
+    "SSE50": {"symbol": "000016.SS", "name": "上证50指数", "impact": "IH标的/超大盘蓝筹"},
+    "CSI1000": {"symbol": "000852.SS", "name": "中证1000指数", "impact": "IM标的/小盘股成长"},
 }
 
 # 不再使用akshare (API不稳定)
@@ -545,7 +550,7 @@ def generate_final_markdown(data, output_dir):
         "贵金属": ["GOLD", "SILVER"],
         "能源": ["WTI", "BRENT", "NG"],
         "有色金属": ["COPPER", "COPX"],
-        "中国相关": ["A50_ETF", "FXI", "KWEB"]
+        "中国相关": ["A50_ETF", "FXI", "KWEB", "CSI300", "SSE50", "CSI1000"]
     }
     
     for cat, keys in categories.items():
