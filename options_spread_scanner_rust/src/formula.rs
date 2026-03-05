@@ -3,6 +3,84 @@ use crate::types::FormulaType;
 /// Formula result: (value, level 1-4, description)
 pub type FormulaResult = (f64, u8, String);
 
+/// Super Level 1 (AAA级) - Combined formula check
+///
+/// A combo must satisfy ALL four criteria simultaneously:
+/// 1. Cost-Width Ratio ≤ 25% (risk-reward at least 1:3)
+/// 2. IV Skew ≥ 5% (selling overpriced vs buying underpriced)
+/// 3. Net Delta in [0.15, 0.25] (sufficient directional exposure)
+/// 4. Buy Delta in [0.30, 0.55] (near ATM, not deep OTM lottery)
+///
+/// Returns: (is_super_level1, description)
+pub fn check_super_level1(
+    buy_price: f64,
+    sell_price: f64,
+    buy_strike: f64,
+    sell_strike: f64,
+    buy_iv: f64,
+    sell_iv: f64,
+    buy_delta: f64,
+    sell_delta: f64,
+    buy_vega: f64,
+    sell_vega: f64,
+) -> (bool, String) {
+    let width = (sell_strike - buy_strike).abs();
+    if width == 0.0 {
+        return (false, "宽度为0".to_string());
+    }
+
+    let net_cost = buy_price - sell_price;
+    let cost_ratio = net_cost / width;
+    let net_delta = buy_delta.abs() - sell_delta.abs();
+    let buy_abs = buy_delta.abs();
+
+    // Calculate IV skew (vega-weighted if available, otherwise raw)
+    let iv_skew = if buy_vega > 0.0 && sell_vega > 0.0 {
+        let total_vega = buy_vega + sell_vega;
+        (sell_vega * sell_iv - buy_vega * buy_iv) / total_vega
+    } else {
+        sell_iv - buy_iv
+    };
+
+    // Check all four criteria
+    let criterion1 = cost_ratio <= 0.25;
+    let criterion2 = iv_skew >= 0.05;
+    let criterion3 = (0.15..=0.25).contains(&net_delta);
+    let criterion4 = (0.30..=0.55).contains(&buy_abs);
+
+    let is_super = criterion1 && criterion2 && criterion3 && criterion4;
+
+    if is_super {
+        (
+            true,
+            format!(
+                "AAA级 成本{:.1}% IV+{:.1}% Δ{:.2} 买Δ{:.2}",
+                cost_ratio * 100.0,
+                iv_skew * 100.0,
+                net_delta,
+                buy_abs
+            )
+        )
+    } else {
+        // Build failure reason
+        let mut reasons = Vec::new();
+        if !criterion1 {
+            reasons.push(format!("成本{:.1}%>25%", cost_ratio * 100.0));
+        }
+        if !criterion2 {
+            reasons.push(format!("IV{:.1}%<5%", iv_skew * 100.0));
+        }
+        if !criterion3 {
+            reasons.push(format!("NetΔ{:.2}∉[0.15,0.25]", net_delta));
+        }
+        if !criterion4 {
+            reasons.push(format!("买Δ{:.2}∉[0.30,0.55]", buy_abs));
+        }
+
+        (false, format!("未达AAA: {}", reasons.join(", ")))
+    }
+}
+
 /// Formula 1: Cost-Width Ratio (成本宽度比) with Delta Filter
 /// net_cost / width = (buy_price - sell_price) / |sell_strike - buy_strike|
 /// 

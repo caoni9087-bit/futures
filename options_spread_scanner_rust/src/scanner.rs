@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::formula::calc_formula;
+use crate::formula::{calc_formula, check_super_level1};
 use crate::types::*;
 
 /// Group options by month
@@ -66,6 +66,20 @@ fn check_pair(
         RiskReward::Infinite
     };
 
+    // Check Super Level 1 (AAA级)
+    let (is_super_level1, super_level1_desc) = check_super_level1(
+        buy.price,
+        sell.price,
+        buy.strike,
+        sell.strike,
+        buy.iv,
+        sell.iv,
+        buy.delta,
+        sell.delta,
+        buy.vega,
+        sell.vega,
+    );
+
     Some(SpreadCombo {
         direction,
         month: buy.month.clone(),
@@ -89,12 +103,16 @@ fn check_pair(
         buy_iv: buy.iv,
         buy_delta: buy.delta,
         buy_vol: buy.volume,
+        buy_vega: buy.vega,
         sell_code: sell.code.clone(),
         sell_strike: sell.strike,
         sell_price: sell.price,
         sell_iv: sell.iv,
         sell_delta: sell.delta,
         sell_vol: sell.volume,
+        sell_vega: sell.vega,
+        is_super_level1,
+        super_level1_desc,
     })
 }
 

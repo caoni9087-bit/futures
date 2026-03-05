@@ -140,12 +140,17 @@ pub struct SpreadCombo {
     pub buy_iv: f64,
     pub buy_delta: f64,
     pub buy_vol: f64,
+    pub buy_vega: f64,
     pub sell_code: String,
     pub sell_strike: f64,
     pub sell_price: f64,
     pub sell_iv: f64,
     pub sell_delta: f64,
     pub sell_vol: f64,
+    pub sell_vega: f64,
+    /// Super Level 1 (AAA级) indicator
+    pub is_super_level1: bool,
+    pub super_level1_desc: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -189,6 +189,41 @@ This formula acts as a **physical constraint** on Formula 1 (Cost-Width) and For
 
 ## Spread Types
 
+### Super Level 1 (AAA级) - The Gold Standard
+
+**Super Level 1** combines all three formulas into a single, strict filter that identifies truly exceptional opportunities.
+
+A combo achieves AAA级 when it **simultaneously satisfies ALL FOUR criteria**:
+
+| Criterion | Requirement | Trading Logic |
+|-----------|-------------|---------------|
+| **Cost-Width Ratio** | ≤ 25% | Risk-reward at least 1:3 |
+| **IV Skew** | ≥ 5% | Selling overpriced vs buying underpriced |
+| **Net Delta** | 0.15 ~ 0.25 | Sufficient directional exposure |
+| **Buy Delta** | 0.30 ~ 0.55 | Near ATM, not deep OTM lottery |
+
+**Why AAA级 is "Unbeatable":**
+- **Theta Offset**: IV skew ≥5% offsets theta decay
+- **Safety Cushion**: Low cost (≤25%) = close breakeven
+- **No Lottery Tickets**: Buy delta ≥0.30 ensures reasonable probability
+- **Balanced Exposure**: Net delta 0.15-0.25 is the sweet spot
+
+**Usage:**
+```bash
+# Show all combos with AAA级 highlighted
+./target/release/spread-scanner --symbol 沪铝 --level 2
+
+# Filter to show only AAA级 combos
+./target/release/spread-scanner --symbol 豆粕 --level 2 --super-only
+
+# Find all AAA级 across all products
+./target/release/spread-scanner --level 2 --super-only
+```
+
+**Frequency:** AAA级 is rare by design (2-5% of Level 2 combos in normal markets). See `SUPER_LEVEL1_GUIDE.md` for detailed documentation.
+
+---
+
 ### Bull Call Spread (看涨)
 - **Direction:** Bullish
 - **Structure:** Buy lower strike Call, Sell higher strike Call

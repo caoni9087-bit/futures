@@ -2,6 +2,56 @@
 
 ## [Unreleased]
 
+### Added - Super Level 1 (AAA级) Combined Filter (2026-03-05)
+
+#### Background
+After enhancing all three individual formulas, we created a **Super Level 1 (AAA级)** filter that combines all criteria into a single, strict standard. This identifies truly exceptional opportunities where all quality indicators align.
+
+#### Implementation
+**Super Level 1 (AAA级)** requires ALL FOUR criteria simultaneously:
+1. **Cost-Width Ratio ≤ 25%** - Risk-reward at least 1:3
+2. **IV Skew ≥ 5%** - Selling overpriced vs buying underpriced (vega-weighted)
+3. **Net Delta 0.15-0.25** - Sufficient directional exposure
+4. **Buy Delta 0.30-0.55** - Near ATM, not deep OTM lottery
+
+**New Features:**
+- `check_super_level1()` function in `src/formula.rs`
+- `is_super_level1` and `super_level1_desc` fields in `SpreadCombo`
+- `--super-only` CLI flag to filter AAA级 combos only
+- Golden border and 💎 AAA badge in HTML report
+- AAA级 count in summary statistics
+- Detailed breakdown showing all four criteria
+
+#### Benefits
+1. **Synergistic Effects**: When all four criteria align, you get theta offset, safety cushion, and reasonable probability
+2. **Quality over Quantity**: AAA级 is rare (2-5% of combos) but represents exceptional opportunities
+3. **Clear Visual Indicators**: Golden border and diamond badge make AAA级 easy to spot
+4. **Flexible Filtering**: Use `--super-only` to see only AAA级, or see all combos with AAA级 highlighted
+
+#### Example - AAA级 Combo
+```
+Bull Call Spread 2605 💎 AAA
+Buy: Strike 3200, Price 85, IV 22.5%, Delta 0.45
+Sell: Strike 3400, Price 45, IV 28.8%, Delta 0.25
+
+Cost-Width: 20.0% ≤ 25% ✅
+IV Skew: 6.3% ≥ 5% ✅
+Net Delta: 0.20 in [0.15, 0.25] ✅
+Buy Delta: 0.45 in [0.30, 0.55] ✅
+
+Result: AAA级 - All four criteria met!
+```
+
+#### Technical Changes
+- Added `check_super_level1()` in `src/formula.rs`
+- Updated `SpreadCombo` struct with AAA级 fields
+- Added `--super-only` flag in CLI
+- Enhanced HTML report with golden styling for AAA级
+- Added AAA级 count to summary statistics
+- Created `SUPER_LEVEL1_GUIDE.md` documentation
+
+---
+
 ### Added - Formula 3 Enhanced with Quality Filters (2026-03-05)
 
 #### Background

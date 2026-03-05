@@ -44,6 +44,10 @@ struct Cli {
     #[arg(long)]
     llm: bool,
 
+    /// Filter to show only Super Level 1 (AAA级) combos
+    #[arg(long)]
+    super_only: bool,
+
     #[arg(long, default_value = "100")]
     min_vol: f64,
 
@@ -204,9 +208,25 @@ fn scan_single_product(product: &str, cli: &Cli) -> Option<ProductResult> {
         }
     }
 
+    // Filter by Super Level 1 (AAA级) if requested
+    if cli.super_only {
+        let before = combos.len();
+        combos.retain(|c| c.is_super_level1);
+        let filtered = before - combos.len();
+        if filtered > 0 {
+            eprintln!("   {} 组合因未达AAA级被过滤", filtered);
+        }
+    }
+
     let total = combos.len();
+    let super_count = combos.iter().filter(|c| c.is_super_level1).count();
+
     if total > 0 {
-        eprintln!("✅ {} 找到 {} 个组合", product, total);
+        if super_count > 0 {
+            eprintln!("✅ {} 找到 {} 个组合 (其中 {} 个AAA级)", product, total, super_count);
+        } else {
+            eprintln!("✅ {} 找到 {} 个组合", product, total);
+        }
     } else {
         eprintln!("   {} 无匹配组合", product);
     }
@@ -425,6 +445,11 @@ fn generate_combined_html(
         .product-tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; background: #667eea; color: white; margin-left: 8px; }
         .llm-analysis { margin-top: 12px; padding: 12px; background: linear-gradient(135deg, #e8f4f8 0%, #f0f7ff 100%); border-left: 4px solid #667eea; border-radius: 0 6px 6px 0; font-size: 13px; line-height: 1.6; }
         .llm-title { font-weight: bold; color: #667eea; margin-bottom: 6px; }
+        .super-level1 { border: 3px solid #ffd700; box-shadow: 0 0 15px rgba(255, 215, 0, 0.3); }
+        .super-badge { background: linear-gradient(135deg, #ffd700 0%, #ffed4e 100%); color: #000; padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: bold; margin-left: 8px; }
+        .super-level1-indicator { margin-top: 12px; padding: 12px; background: linear-gradient(135deg, #fff9e6 0%, #fffbf0 100%); border-left: 4px solid #ffd700; border-radius: 0 6px 6px 0; }
+        .super-title { font-weight: bold; color: #d4a017; margin-bottom: 6px; font-size: 14px; }
+        .super-desc { font-size: 13px; color: #666; line-height: 1.6; }
     </style>
     <script>
         function switchTab(tabName) {
@@ -454,13 +479,16 @@ fn generate_combined_html(
     // Summary
     let total_products = results.len();
     let total_combos: usize = results.iter().map(|r| r.combos.len()).sum();
+    let total_super: usize = results.iter().flat_map(|r| &r.combos).filter(|c| c.is_super_level1).count();
+
     html.push_str(&format!(
         r#"        <div class="summary">
             <div>扫描品种: <strong>{}</strong></div>
             <div>匹配组合: <strong>{}</strong></div>
+            <div>💎 AAA级: <strong>{}</strong></div>
         </div>
 "#,
-        total_products, total_combos
+        total_products, total_combos, total_super
     ));
 
     // Tab container
@@ -552,9 +580,9 @@ fn generate_combined_html(
                     };
 
                     html.push_str(&format!(
-                        r#"                        <div class="combo-card">
+                        r#"                        <div class="combo-card{}">
                             <div class="combo-header">
-                                <span class="combo-type">{} {}</span>
+                                <span class="combo-type">{} {}{}</span>
                                 <span class="{}">{}级</span>
                             </div>
                             <div class="combo-details">
@@ -582,8 +610,10 @@ fn generate_combined_html(
                                 <span>🏆 最大收益: <strong>¥{:.0}</strong></span>
                                 <span style="color: #667eea; font-size: 0.9em;">📐 {}</span>
                             </div>"#,
+                        if combo.is_super_level1 { " super-level1" } else { "" },
                         combo.direction.label(),
                         combo.month,
+                        if combo.is_super_level1 { " <span class=\"super-badge\">💎 AAA</span>" } else { "" },
                         level_class,
                         combo.level,
                         combo.buy_code,
@@ -605,6 +635,18 @@ fn generate_combined_html(
                         combo.max_profit_money,
                         combo.desc  // Add formula description
                     ));
+
+                    // Add Super Level 1 indicator if applicable
+                    if combo.is_super_level1 {
+                        html.push_str(&format!(
+                            r#"
+                            <div class="super-level1-indicator">
+                                <div class="super-title">💎 Super Level 1 (AAA级)</div>
+                                <div class="super-desc">{}</div>
+                            </div>"#,
+                            combo.super_level1_desc
+                        ));
+                    }
 
                     // Add LLM analysis if available
                     let combo_key = format_combo_for_llm(combo);
