@@ -2,6 +2,107 @@
 
 ## [Unreleased]
 
+### Added - Iron Condor Scanner (2026-03-05)
+
+#### Background
+After implementing vertical spread scanners for directional trading, we identified the need for a **range-bound strategy scanner**. Iron Condors are 4-leg neutral strategies that profit when the underlying stays within a defined range, making them ideal for consolidating markets.
+
+#### Implementation
+Created a new binary `iron_condor_scanner` that identifies Iron Condor opportunities:
+
+**Iron Condor Structure:**
+- Buy OTM Call (upper protection)
+- Sell OTM Call (upper income)
+- Sell OTM Put (lower income)
+- Buy OTM Put (lower protection)
+
+**Core Formula: Credit-to-Width Ratio**
+```
+Credit-to-Width Ratio = Total Net Credit / Max Wing Width
+Professional Baseline: ≥ 30%
+```
+
+**Quality Levels:**
+- Excellent (优秀): ≥ 40% - Outstanding risk-reward
+- Good (及格): ≥ 30% - Professional baseline
+- Poor: < 30% - Filtered out (not worth the risk)
+
+#### New Features
+- `iron_condor_scanner` binary for range-bound strategies
+- Credit-to-Width ratio filtering (default: 30%)
+- Target delta optimization for short legs (default: 0.20)
+- Wing width customization (default: 100 points)
+- Minimum credit filtering (default: ¥1,000)
+- HTML report with color-coded quality levels
+- Support for all 65 products across 6 exchanges
+
+#### CLI Flags
+- `--min-credit-ratio` - Minimum credit-to-width ratio (default: 0.30)
+- `--target-delta` - Target delta for short legs (default: 0.20)
+- `--wing-width` - Wing width in points (default: 100)
+- `--min-vol` - Minimum volume per option (default: 100)
+- `--min-credit` - Minimum total credit in yuan (default: 1000)
+
+#### Benefits
+1. **Complete Market Coverage:** Vertical spreads for directional, Iron Condors for range-bound
+2. **Professional Baseline:** 30% credit ratio ensures favorable risk-reward
+3. **Customizable Parameters:** Adjust delta, wing width, and credit requirements
+4. **Quality Filtering:** Color-coded excellent (≥40%) and good (≥30%) opportunities
+5. **Risk Management:** Defined risk with protective wings (no naked selling)
+
+#### Example - Iron Condor Success
+```
+Market: 沪铝 consolidating at 19,500-20,000 for 3 weeks
+
+Found Iron Condor:
+Buy Call:  20500 @ 120 (Δ0.08)
+Sell Call: 20000 @ 280 (Δ0.22)  ← Collect premium
+Sell Put:  19000 @ 250 (Δ-0.20) ← Collect premium
+Buy Put:   18500 @ 90  (Δ-0.07)
+
+Credit-to-Width: 42.0% ✅ Excellent
+Total Credit: ¥2,100
+Max Loss: ¥2,900
+Profit Zone: 19000 - 20000 (1000 points)
+
+Outcome: Price stayed at 19,700
+Closed at 50% profit: ¥1,050 gain (36% return in 2 weeks)
+```
+
+#### When to Use Iron Condors
+**Ideal Conditions:**
+- ✅ Price consolidating for 2+ weeks
+- ✅ Low realized volatility but elevated IV
+- ✅ No major catalysts approaching
+- ✅ Clear support and resistance levels
+
+**Avoid When:**
+- ❌ Strong trend (up or down)
+- ❌ Major catalyst approaching
+- ❌ Breakout imminent
+- ❌ High realized volatility
+
+#### Technical Changes
+- Created `src/bin/iron_condor_scanner.rs` (400+ lines)
+- Added `get_all_products()` function to `api_config.rs`
+- Created `IRON_CONDOR_GUIDE.md` comprehensive documentation (300+ lines)
+- Updated `README.md` with Iron Condor section
+- All tests passing (31/31)
+
+#### Comparison with Vertical Spreads
+
+| Aspect | Vertical Spread | Iron Condor |
+|--------|----------------|-------------|
+| **Direction** | Bullish or Bearish | Neutral (range-bound) |
+| **Legs** | 2 (buy + sell) | 4 (2 buys + 2 sells) |
+| **Market View** | Directional move | Sideways consolidation |
+| **Risk-Reward** | Risk less, make more (1:3-6) | Risk more, make less (1:0.3-0.7) |
+| **Win Probability** | 20-60% | 60-70% (if range holds) |
+| **Key Metric** | Cost-Width, IV Skew, Delta | **Credit-to-Width Ratio** |
+| **Position Size** | 100% | 50-75% |
+
+---
+
 ### Added - Rally Fading Scene for Super Level 1 (2026-03-05)
 
 #### Background

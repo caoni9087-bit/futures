@@ -152,3 +152,14 @@ pub fn list_products() -> Vec<&'static str> {
 pub fn list_symbols() -> Vec<&'static str> {
     SYMBOL_MAP.iter().map(|(s, _)| *s).collect()
 }
+
+/// Get all product names for scanning all products
+pub fn get_all_products() -> Vec<&'static str> {
+    let mut products = Vec::new();
+    for ex in EXCHANGES {
+        for &(name, _, _) in ex.products {
+            products.push(name);
+        }
+    }
+    products
+}

@@ -1,8 +1,12 @@
 # Options Spread Scanner (Rust)
 
-A high-performance options spread scanner written in Rust. Scans option chains for optimal bull call and bear put spreads based on three quantitative formulas.
+A high-performance options spread scanner written in Rust. Scans option chains for optimal trading strategies:
+- **Vertical Spreads** (Bull Call / Bear Put) - Directional trading
+- **Iron Condors** - Range-bound trading
 
 ## Features
+
+### Vertical Spread Scanner
 
 - **Direct API fetching** from eastmoney.com (65 products across 6 exchanges)
 - **Three formulas** for evaluating spread combinations:
@@ -16,9 +20,25 @@ A high-performance options spread scanner written in Rust. Scans option chains f
   - Level 3: 勉强 (Marginal)
   - Level 4: 全部 (All)
 
+- **Four market scenes** for Super Level 1 (AAA级):
+  - Common (常规行情): Balanced strategy
+  - Crash Bottom (暴跌抄底): Aggressive rebound capture
+  - High Consolidation (高位震荡): Defensive theta harvesting
+  - Rally Fading (暴涨摸高): High risk-reward gravity plays
+
 - **Smart filtering** by volume, delta, risk-reward, and profit
 - **HTML report generation** with modern styling
-- **Rate-limited API calls** (100ms between pages)
+
+### Iron Condor Scanner (NEW)
+
+- **4-leg neutral strategy** for range-bound markets
+- **Credit-to-Width Ratio** filtering (≥30% professional baseline)
+- **Target delta** optimization for short legs (default: 0.20)
+- **Wing width** customization (default: 100 points)
+- **HTML report** with color-coded quality levels
+- **Complements vertical spreads** for complete market coverage
+
+---
 
 ## Build
 
@@ -27,11 +47,13 @@ cd options_spread_scanner_rust
 cargo build --release
 ```
 
-The binary will be at `target/release/spread-scanner`.
+Binaries will be at:
+- `target/release/spread-scanner` (vertical spreads)
+- `target/release/iron_condor_scanner` (iron condors)
 
 ## Quick Start
 
-### Basic Usage
+### Vertical Spreads (Directional Trading)
 
 ```bash
 # Scan a single product
@@ -43,6 +65,23 @@ The binary will be at `target/release/spread-scanner`.
 # Scan all products
 ./target/release/spread-scanner
 # Output: result/scan_report.html
+```
+
+### Iron Condors (Range-Bound Trading)
+
+```bash
+# Scan for iron condors (neutral strategy)
+./target/release/iron_condor_scanner --symbol 沪铝
+
+# Scan all products for iron condors
+./target/release/iron_condor_scanner
+# Output: result/iron_condor_report.html
+
+# Custom parameters
+./target/release/iron_condor_scanner --symbol 豆粕 \
+  --min-credit-ratio 0.35 \
+  --target-delta 0.25 \
+  --wing-width 150
 ```
 
 ### Super Level 1 (AAA级) - Finding the Best Opportunities
