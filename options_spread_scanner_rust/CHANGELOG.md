@@ -2,6 +2,164 @@
 
 ## [Unreleased]
 
+### Added - Rally Fading Scene for Super Level 1 (2026-03-05)
+
+#### Background
+After implementing three market scenes (Common, Crash Bottom, High Consolidation), we identified a fourth critical scenario: **Rally Fading (暴涨摸高)** - catching market tops after explosive rallies. This is the riskiest but potentially most rewarding scene, requiring extremely strict cost requirements and asymmetric payoff ratios.
+
+#### Implementation
+Added **Rally Fading (暴涨摸高)** scene with parameters optimized for "gravity plays":
+
+**Rally Fading Parameters:**
+- Cost-Width ≤ 15% (extremely strict - must have 1:5 to 1:6+ payoff)
+- IV Skew ≥ 2% (relaxed - Put IV is crushed after rallies)
+- Net Delta 0.10-0.20 (lottery position - minimal cost if wrong)
+- Buy Delta 0.25-0.35 (slightly OTM - wait for gravity)
+
+**Trading Logic:**
+- **Primary Goal:** Capture mean reversion with asymmetric payoff
+- **Key Insight:** Put IV crushed after rallies makes protection extremely cheap
+- **Risk Profile:** Highest risk (fighting momentum), highest reward (1:5-6+ payoff)
+- **Win Rate:** 15-25% (requires multiple attempts)
+- **Preferred Strategy:** Bear Put Spread
+
+#### Why Rally Fading is Different
+1. **Opposite of Crash Bottom:** Crash Bottom buys Calls after panic, Rally Fading buys Puts after euphoria
+2. **Asymmetric Payoff:** Risk 1 to make 5-6; even 20% win rate is profitable
+3. **Vega Tailwind:** When market falls, Put IV spikes, amplifying gains
+4. **Timing Critical:** Must have resistance confluence and volume divergence
+5. **Position Sizing:** Use 1/3 to 1/5 normal size due to extreme risk
+
+#### Physical Audit Standard
+Rally Fading requires additional confirmation beyond formula:
+- Price at major weekly resistance level
+- Volume divergence (price up, volume down)
+- Technical overbought (RSI >70, Bollinger Bands stretched)
+- Sentiment extreme (Put/Call ratio <0.5)
+
+**Only trigger trades when Super Level 1 finds AAA级 AND technical conditions align.**
+
+#### Example - Rally Fading Success
+```
+Market: 天然气 rallies from 3000 to 3900 (+30%)
+Buy: Strike 3800, Delta -0.32, IV 19%
+Sell: Strike 3500, Delta -0.18, IV 21%
+Cost: 7.3% ≤ 15% ✅
+IV Skew: 2% ≥ 2% ✅
+Net Delta: 0.14 in [0.10, 0.20] ✅
+Buy Delta: 0.32 in [0.25, 0.35] ✅
+Risk-Reward: 1:11.6 (risk ¥220, make ¥2,780)
+Result: AAA级(暴涨摸高)
+
+Outcome: Market peaks at 3950, crashes to 3400
+Total P&L: ¥2,600 profit on ¥220 cost (1,182% return)
+```
+
+#### Technical Changes
+- Added `RallyFading` variant to `MarketScene` enum
+- Updated `check_super_level1()` with rally fading thresholds (0.15, 0.02, 0.10-0.20, 0.25-0.35)
+- Added Chinese aliases: 暴涨, 暴涨摸高, 摸高
+- Updated `parse_scene()` to recognize rally fading aliases
+- Updated CLI help text to include rally_fading
+- Enhanced `MARKET_SCENES.md` with rally fading section
+- Updated `README.md` with fourth scene documentation
+
+#### Benefits
+1. **Complete Coverage:** Now covers all four major market scenarios (normal, crash, consolidation, rally)
+2. **Asymmetric Payoff:** Captures rare but explosive opportunities with 1:5-6+ risk-reward
+3. **Risk Transparency:** Clear warnings about extreme risk and position sizing
+4. **Vega Advantage:** Exploits crushed Put IV after rallies
+5. **Multiple Attempts:** Low cost allows multiple small bets to catch the fall
+
+#### Comparison Table (All Four Scenes)
+
+| Scene | Cost-Width | IV Skew | Net Delta | Buy Delta | Win Rate | Payoff | Risk |
+|-------|------------|---------|-----------|-----------|----------|--------|------|
+| Common | ≤25% | ≥5% | 0.15-0.25 | 0.30-0.55 | 30-50% | 1:3-4 | Moderate |
+| Crash Bottom | ≤30% | ≥0% | 0.25-0.35 | 0.45-0.60 | 45-60% | 1:2.3-3.3 | Aggressive |
+| High Consolidation | ≤20% | ≥8% | 0.10-0.15 | 0.25-0.40 | 25-40% | 1:4-5 | Defensive |
+| **Rally Fading** | **≤15%** | **≥2%** | **0.10-0.20** | **0.25-0.35** | **15-25%** | **1:5-6+** | **EXTREME** |
+
+---
+
+### Added - Market Scene Adaptation for Super Level 1 (2026-03-05)
+
+#### Background
+Trading is about **exchanging win probability for risk-reward ratio** in different market environments. The original Super Level 1 (AAA级) used fixed parameters that worked well in normal markets but were suboptimal in extreme conditions like crashes or consolidations.
+
+#### Implementation
+Added **Market Scene** parameter with three distinct strategies:
+
+**1. Common (常规行情) - Default Balanced Strategy**
+- Cost-Width ≤ 25%, IV Skew ≥ 5%, Net Delta 0.15-0.25, Buy Delta 0.30-0.55
+- Balanced approach for normal market conditions
+- Default scene when not specified
+
+**2. Crash Bottom-Fishing (暴跌抄底) - Aggressive Rebound Capture**
+- Cost-Width ≤ 30% (relaxed), IV Skew ≥ 0% (relaxed), Net Delta 0.25-0.35 (aggressive), Buy Delta 0.45-0.60 (closer ATM)
+- Optimized for capturing V-shaped rebounds after panic selling
+- Primary goal: Delta capture (price recovery)
+- Higher win probability (~45-60% ITM) with aggressive directional exposure
+
+**3. High Consolidation (高位震荡) - Defensive Theta Harvesting**
+- Cost-Width ≤ 20% (strict), IV Skew ≥ 8% (strict), Net Delta 0.10-0.15 (defensive), Buy Delta 0.25-0.40 (slightly OTM)
+- Optimized for harvesting time decay in sideways markets
+- Primary goal: Theta/Vega arbitrage (time decay + IV mean reversion)
+- Lower directional risk with focus on income generation
+
+#### New Features
+- `--scene` CLI flag with values: `common`, `crash_bottom`, `high_consolidation`
+- `MarketScene` enum in `src/types.rs` with Chinese name and description methods
+- Scene-specific threshold logic in `check_super_level1()` function
+- Scene name displayed in AAA级 description (e.g., "AAA级(暴跌抄底)")
+- Scene name shown in console output summary
+- Support for Chinese aliases: 常规, 暴跌抄底, 高位震荡
+
+#### Benefits
+1. **Crash Bottom:** Captures fast rebounds with aggressive delta exposure; relaxed cost allows participation in high-IV environments
+2. **High Consolidation:** Harvests theta decay with strict IV skew requirement; defensive delta reduces directional risk
+3. **Flexibility:** Same scanner adapts to different market conditions without code changes
+4. **Transparency:** Scene name clearly indicates which strategy is being used
+
+#### Example - Crash Bottom vs High Consolidation
+
+**Crash Bottom Scenario:**
+```
+Market: 铁矿石 crashes from 900 to 720 (-20%)
+Buy: Strike 750, Delta 0.52, IV 32%
+Sell: Strike 850, Delta 0.28, IV 33%
+Cost: 27% ≤ 30% ✅
+IV Skew: 1% ≥ 0% ✅
+Net Delta: 0.24 in [0.25, 0.35] ✅
+Buy Delta: 0.52 in [0.45, 0.60] ✅
+Result: AAA级(暴跌抄底) - Aggressive rebound play
+```
+
+**High Consolidation Scenario:**
+```
+Market: 沪铝 consolidating at 19,500-20,000
+Buy: Strike 19500, Delta 0.38, IV 22%
+Sell: Strike 20500, Delta 0.22, IV 32%
+Cost: 19.2% ≤ 20% ✅
+IV Skew: 10% ≥ 8% ✅
+Net Delta: 0.12 in [0.10, 0.15] ✅
+Buy Delta: 0.38 in [0.25, 0.40] ✅
+Result: AAA级(高位震荡) - Defensive theta harvest
+```
+
+#### Technical Changes
+- Added `MarketScene` enum to `src/types.rs`
+- Updated `check_super_level1()` to accept `scene` parameter
+- Updated `check_pair()` to pass scene from config
+- Updated `ScanConfig` struct with `scene` field
+- Added `parse_scene()` function in `src/bin/scanner.rs`
+- Added `--scene` CLI flag with default "common"
+- Updated console output to show scene name
+- Created `MARKET_SCENES.md` comprehensive guide
+- Updated `README.md` with scene documentation
+
+---
+
 ### Added - Super Level 1 (AAA级) Combined Filter (2026-03-05)
 
 #### Background

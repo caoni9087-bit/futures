@@ -48,6 +48,10 @@ struct Cli {
     #[arg(long)]
     super_only: bool,
 
+    /// Market scene for Super Level 1 criteria (common, crash_bottom, high_consolidation, rally_fading)
+    #[arg(long, default_value = "common")]
+    scene: String,
+
     #[arg(long, default_value = "100")]
     min_vol: f64,
 
@@ -73,6 +77,20 @@ fn parse_formulas(s: &str) -> Vec<FormulaType> {
         _ => {
             eprintln!("⚠️ Unknown formula '{}', using all", s);
             vec![FormulaType::CostWidth, FormulaType::IvSkew, FormulaType::Delta]
+        }
+    }
+}
+
+fn parse_scene(s: &str) -> options_spread_scanner::MarketScene {
+    use options_spread_scanner::MarketScene;
+    match s.to_lowercase().replace("_", "").as_str() {
+        "common" | "常规" | "常规行情" => MarketScene::Common,
+        "crashbottom" | "暴跌" | "暴跌抄底" | "抄底" => MarketScene::CrashBottom,
+        "highconsolidation" | "震荡" | "高位震荡" | "横盘" => MarketScene::HighConsolidation,
+        "rallyfading" | "暴涨" | "暴涨摸高" | "摸高" => MarketScene::RallyFading,
+        _ => {
+            eprintln!("⚠️ Unknown scene '{}', using common", s);
+            MarketScene::Common
         }
     }
 }
@@ -127,12 +145,14 @@ fn scan_single_product(product: &str, cli: &Cli) -> Option<ProductResult> {
     }
 
     let formulas = parse_formulas(&cli.formula);
+    let scene = parse_scene(&cli.scene);
     let config = ScanConfig {
         formulas,
         max_level: cli.level,
         top_n: cli.top,
         multiplier: api_cfg.multiplier,
         product: product.to_string(),
+        scene,
     };
 
     let mut months: Vec<String> = options
@@ -223,7 +243,7 @@ fn scan_single_product(product: &str, cli: &Cli) -> Option<ProductResult> {
 
     if total > 0 {
         if super_count > 0 {
-            eprintln!("✅ {} 找到 {} 个组合 (其中 {} 个AAA级)", product, total, super_count);
+            eprintln!("✅ {} 找到 {} 个组合 (其中 {} 个AAA级-{})", product, total, super_count, scene.name_cn());
         } else {
             eprintln!("✅ {} 找到 {} 个组合", product, total);
         }

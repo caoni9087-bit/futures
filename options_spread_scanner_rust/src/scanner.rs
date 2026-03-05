@@ -21,6 +21,7 @@ fn check_pair(
     max_level: u8,
     multiplier: f64,
     product: &str,
+    scene: MarketScene,
 ) -> Option<SpreadCombo> {
     // Basic filters
     if buy.price <= 0.0 || sell.price <= 0.0 || buy.strike == sell.strike {
@@ -66,7 +67,7 @@ fn check_pair(
         RiskReward::Infinite
     };
 
-    // Check Super Level 1 (AAA级)
+    // Check Super Level 1 (AAA级) with market scene
     let (is_super_level1, super_level1_desc) = check_super_level1(
         buy.price,
         sell.price,
@@ -78,6 +79,7 @@ fn check_pair(
         sell.delta,
         buy.vega,
         sell.vega,
+        scene,
     );
 
     Some(SpreadCombo {
@@ -167,7 +169,7 @@ pub fn scan(options: &[OptionData], config: &ScanConfig) -> ScanResult {
                     }
                     for &formula in &config.formulas {
                         if let Some(combo) =
-                            check_pair(buy, sell, SpreadDirection::BullCall, formula, config.max_level, config.multiplier, &config.product)
+                            check_pair(buy, sell, SpreadDirection::BullCall, formula, config.max_level, config.multiplier, &config.product, config.scene)
                         {
                             let key = serde_json::to_value(formula)
                                 .unwrap()
@@ -196,7 +198,7 @@ pub fn scan(options: &[OptionData], config: &ScanConfig) -> ScanResult {
                     }
                     for &formula in &config.formulas {
                         if let Some(combo) =
-                            check_pair(buy, sell, SpreadDirection::BearPut, formula, config.max_level, config.multiplier, &config.product)
+                            check_pair(buy, sell, SpreadDirection::BearPut, formula, config.max_level, config.multiplier, &config.product, config.scene)
                         {
                             let key = serde_json::to_value(formula)
                                 .unwrap()
@@ -270,6 +272,7 @@ mod tests {
             top_n: 10,
             multiplier: 10.0,
             product: "test".to_string(),
+            scene: MarketScene::Common,
         };
         let result = scan(&options, &config);
         let cw = result.results.get("cost_width").unwrap();
@@ -299,6 +302,7 @@ mod tests {
             top_n: 10,
             multiplier: 10.0,
             product: "test".to_string(),
+            scene: MarketScene::Common,
         };
         let result = scan(&options, &config);
         let cw = result.results.get("cost_width").unwrap();
@@ -326,6 +330,7 @@ mod tests {
             top_n: 10,
             multiplier: 10.0,
             product: "test".to_string(),
+            scene: MarketScene::Common,
         };
         let result = scan(&options, &config);
         let cw = result.results.get("cost_width").unwrap();
@@ -352,6 +357,7 @@ mod tests {
             top_n: 5,
             multiplier: 10.0,
             product: "test".to_string(),
+            scene: MarketScene::Common,
         };
         let result = scan(&options, &config);
         let cw = result.results.get("cost_width").unwrap();

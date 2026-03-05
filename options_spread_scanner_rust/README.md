@@ -29,9 +29,9 @@ cargo build --release
 
 The binary will be at `target/release/spread-scanner`.
 
-## Usage
+## Quick Start
 
-### Command Line
+### Basic Usage
 
 ```bash
 # Scan a single product
@@ -44,6 +44,36 @@ The binary will be at `target/release/spread-scanner`.
 ./target/release/spread-scanner
 # Output: result/scan_report.html
 ```
+
+### Super Level 1 (AAA级) - Finding the Best Opportunities
+
+```bash
+# Find AAA级 combos for a single product (default filters)
+./target/release/spread-scanner --symbol 沪铝 --level 2 --super-only
+
+# Find ALL AAA级 combos across all products (maximum opportunities)
+./target/release/spread-scanner --level 2 --super-only \
+  --min-vol 0 --min-delta 0 --min-rr 0 --min-profit 0
+
+# Find AAA级 with relaxed but reasonable filters (recommended)
+./target/release/spread-scanner --level 2 --super-only \
+  --min-vol 50 --min-delta 0.03 --min-rr 2.0 --min-profit 1000
+
+# Find AAA级 for specific market scene
+./target/release/spread-scanner --level 2 --super-only --scene crash_bottom \
+  --min-vol 0 --min-delta 0 --min-rr 0 --min-profit 0
+```
+
+**Scene Options:**
+- `common` - Normal markets (default)
+- `crash_bottom` - After panic selloffs (aggressive)
+- `high_consolidation` - Sideways markets (defensive)
+- `rally_fading` - After explosive rallies (extreme risk)
+
+**Filter Strategy:**
+- **Maximum combos:** Set all filters to 0 (only AAA级 criteria applied)
+- **Quality combos:** Use default filters (min-vol 100, min-delta 0.05, min-rr 3.0, min-profit 2000)
+- **Balanced:** Use relaxed filters (min-vol 50, min-delta 0.03, min-rr 2.0, min-profit 1000)
 
 ### CLI Flags
 
@@ -62,6 +92,7 @@ The binary will be at `target/release/spread-scanner`.
 | `--output` | `-o` | scan_report | Output file name (saved to result/) |
 | `--llm` | | false | Enable LLM analysis |
 | `--batch` | `-b` | 100 | LLM batch size (combos per API call) |
+| `--scene` | | common | Market scene: common, crash_bottom, high_consolidation, rally_fading |
 
 ---
 
@@ -189,9 +220,13 @@ This formula acts as a **physical constraint** on Formula 1 (Cost-Width) and For
 
 ## Spread Types
 
-### Super Level 1 (AAA级) - The Gold Standard
+### Super Level 1 (AAA级) - The Gold Standard with Market Scene Adaptation
 
-**Super Level 1** combines all three formulas into a single, strict filter that identifies truly exceptional opportunities.
+**Super Level 1** combines all three formulas into a single, strict filter that identifies truly exceptional opportunities. The parameters adapt to different market environments to optimize for specific trading opportunities.
+
+#### Four Market Scenes
+
+**1. Common (常规行情) - Default Balanced Strategy**
 
 A combo achieves AAA级 when it **simultaneously satisfies ALL FOUR criteria**:
 
@@ -202,25 +237,74 @@ A combo achieves AAA级 when it **simultaneously satisfies ALL FOUR criteria**:
 | **Net Delta** | 0.15 ~ 0.25 | Sufficient directional exposure |
 | **Buy Delta** | 0.30 ~ 0.55 | Near ATM, not deep OTM lottery |
 
+**2. Crash Bottom-Fishing (暴跌抄底) - Aggressive Rebound Capture**
+
+Optimized for capturing V-shaped rebounds after panic selling:
+
+| Criterion | Requirement | Change | Trading Logic |
+|-----------|-------------|--------|---------------|
+| **Cost-Width Ratio** | ≤ 30% | Relaxed (+5%) | High IV environment makes options expensive |
+| **IV Skew** | ≥ 0% | Relaxed (-5%) | Just avoid getting ripped off |
+| **Net Delta** | 0.25 ~ 0.35 | Aggressive (+0.10) | Need strong directional exposure for fast rebounds |
+| **Buy Delta** | 0.45 ~ 0.60 | Closer ATM (+0.15) | Higher win probability (~45-60% ITM) |
+
+**3. High Consolidation (高位震荡) - Defensive Theta Harvesting**
+
+Optimized for harvesting time decay in sideways markets:
+
+| Criterion | Requirement | Change | Trading Logic |
+|-----------|-------------|--------|---------------|
+| **Cost-Width Ratio** | ≤ 20% | Strict (-5%) | Limited upside expected, need close breakeven |
+| **IV Skew** | ≥ 8% | Strict (+3%) | Core profit source - sell expensive, buy cheap |
+| **Net Delta** | 0.10 ~ 0.15 | Defensive (-0.05) | Don't need big moves, just stay above breakeven |
+| **Buy Delta** | 0.25 ~ 0.40 | Slightly OTM (-0.05) | Lower cost while maintaining reasonable probability |
+
+**4. Rally Fading (暴涨摸高) - High Risk-Reward Gravity Play**
+
+Optimized for catching tops after explosive rallies (HIGHEST RISK):
+
+| Criterion | Requirement | Change | Trading Logic |
+|-----------|-------------|--------|---------------|
+| **Cost-Width Ratio** | ≤ 15% | Extremely Strict (-10%) | Must have explosive payoff (1:5 to 1:6+) |
+| **IV Skew** | ≥ 2% | Relaxed (-3%) | Put IV crushed after rallies |
+| **Net Delta** | 0.10 ~ 0.20 | Lottery Position (-0.05) | Minimize cost if rally continues |
+| **Buy Delta** | 0.25 ~ 0.35 | Slightly OTM (-0.05) | Wait for gravity to kick in |
+
 **Why AAA级 is "Unbeatable":**
-- **Theta Offset**: IV skew ≥5% offsets theta decay
-- **Safety Cushion**: Low cost (≤25%) = close breakeven
-- **No Lottery Tickets**: Buy delta ≥0.30 ensures reasonable probability
-- **Balanced Exposure**: Net delta 0.15-0.25 is the sweet spot
+- **Theta Offset**: IV skew offsets theta decay
+- **Safety Cushion**: Low cost = close breakeven
+- **No Lottery Tickets**: Buy delta ensures reasonable probability
+- **Balanced Exposure**: Net delta is in the sweet spot for the market environment
+- **Scene Adaptation**: Parameters optimize for specific market conditions
 
 **Usage:**
 ```bash
-# Show all combos with AAA级 highlighted
-./target/release/spread-scanner --symbol 沪铝 --level 2
+# Common scene (default)
+./target/release/spread-scanner --symbol 沪铝 --level 2 --super-only
 
-# Filter to show only AAA级 combos
-./target/release/spread-scanner --symbol 豆粕 --level 2 --super-only
+# Crash bottom-fishing (aggressive)
+./target/release/spread-scanner --symbol 豆粕 --level 2 --super-only --scene crash_bottom
+
+# High consolidation (defensive)
+./target/release/spread-scanner --symbol 焦煤 --level 2 --super-only --scene high_consolidation
+
+# Rally fading (extreme risk, high reward)
+./target/release/spread-scanner --symbol 天然气 --level 2 --super-only --scene rally_fading
+
+# Show all combos with AAA级 highlighted
+./target/release/spread-scanner --symbol 沪铜 --level 2 --scene common
 
 # Find all AAA级 across all products
-./target/release/spread-scanner --level 2 --super-only
+./target/release/spread-scanner --level 2 --super-only --scene common
 ```
 
-**Frequency:** AAA级 is rare by design (2-5% of Level 2 combos in normal markets). See `SUPER_LEVEL1_GUIDE.md` for detailed documentation.
+**Scene Selection Guide:**
+- **Common:** Normal markets (60-70% of time)
+- **Crash Bottom:** After >10% drop, IV >80%, RSI <30 (5-10% of time)
+- **High Consolidation:** Sideways 2+ weeks, high IV vs realized vol (20-30% of time)
+- **Rally Fading:** After >15% rally, RSI >70, at resistance (2-5% of time) - **USE SMALL POSITIONS**
+
+**Frequency:** AAA级 is rare by design (2-5% of Level 2 combos in normal markets). See `MARKET_SCENES.md` for detailed documentation on scene selection, trading strategies, and risk management.
 
 ---
 

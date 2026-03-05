@@ -45,6 +45,39 @@ impl SpreadDirection {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MarketScene {
+    /// Common market (default) - balanced parameters
+    Common,
+    /// Crash bottom-fishing - aggressive delta, relaxed cost
+    CrashBottom,
+    /// High consolidation - defensive theta harvesting
+    HighConsolidation,
+    /// Rally fading - catching tops with cheap puts
+    RallyFading,
+}
+
+impl MarketScene {
+    pub fn name_cn(&self) -> &'static str {
+        match self {
+            MarketScene::Common => "常规行情",
+            MarketScene::CrashBottom => "暴跌抄底",
+            MarketScene::HighConsolidation => "高位震荡",
+            MarketScene::RallyFading => "暴涨摸高",
+        }
+    }
+
+    pub fn description(&self) -> &'static str {
+        match self {
+            MarketScene::Common => "平衡型策略，适用于正常波动市场",
+            MarketScene::CrashBottom => "进攻型策略，捕捉恐慌后的V型反弹",
+            MarketScene::HighConsolidation => "防御型策略，高位横盘收取时间价值",
+            MarketScene::RallyFading => "高赔率策略，用极低成本博取重力回归",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FormulaType {
@@ -214,6 +247,12 @@ pub struct ScanConfig {
     pub multiplier: f64,
     #[serde(default)]
     pub product: String,
+    #[serde(default = "default_scene")]
+    pub scene: MarketScene,
+}
+
+fn default_scene() -> MarketScene {
+    MarketScene::Common
 }
 
 fn default_max_level() -> u8 {

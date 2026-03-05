@@ -3,13 +3,33 @@ use crate::types::FormulaType;
 /// Formula result: (value, level 1-4, description)
 pub type FormulaResult = (f64, u8, String);
 
-/// Super Level 1 (AAA级) - Combined formula check
+/// Super Level 1 (AAA级) - Combined formula check with market scene adaptation
 ///
-/// A combo must satisfy ALL four criteria simultaneously:
+/// Different market environments require different parameter tuning:
+///
+/// **Common (常规行情)** - Default balanced strategy:
 /// 1. Cost-Width Ratio ≤ 25% (risk-reward at least 1:3)
 /// 2. IV Skew ≥ 5% (selling overpriced vs buying underpriced)
 /// 3. Net Delta in [0.15, 0.25] (sufficient directional exposure)
 /// 4. Buy Delta in [0.30, 0.55] (near ATM, not deep OTM lottery)
+///
+/// **Crash Bottom-Fishing (暴跌抄底)** - Aggressive rebound capture:
+/// 1. Cost-Width Ratio ≤ 30% (relaxed - high IV environment)
+/// 2. IV Skew ≥ 0% (don't get ripped off, but IV skew less important)
+/// 3. Net Delta in [0.25, 0.35] (aggressive delta for fast rebounds)
+/// 4. Buy Delta in [0.45, 0.60] (closer to ATM for higher win probability)
+///
+/// **High Consolidation (高位震荡)** - Defensive theta harvesting:
+/// 1. Cost-Width Ratio ≤ 20% (strict - limited upside expected)
+/// 2. IV Skew ≥ 8% (core profit source - sell expensive, buy cheap)
+/// 3. Net Delta in [0.10, 0.15] (defensive - don't need big moves)
+/// 4. Buy Delta in [0.25, 0.40] (slightly OTM for lower cost)
+///
+/// **Rally Fading (暴涨摸高)** - High risk-reward gravity play:
+/// 1. Cost-Width Ratio ≤ 15% (extremely strict - must have explosive payoff 1:5+)
+/// 2. IV Skew ≥ 2% (relaxed - Put IV is crushed after rallies)
+/// 3. Net Delta in [0.10, 0.20] (lottery position - minimal cost if wrong)
+/// 4. Buy Delta in [0.25, 0.35] (slightly OTM - wait for gravity to kick in)
 ///
 /// Returns: (is_super_level1, description)
 pub fn check_super_level1(
@@ -23,6 +43,7 @@ pub fn check_super_level1(
     sell_delta: f64,
     buy_vega: f64,
     sell_vega: f64,
+    scene: crate::types::MarketScene,
 ) -> (bool, String) {
     let width = (sell_strike - buy_strike).abs();
     if width == 0.0 {
@@ -42,11 +63,20 @@ pub fn check_super_level1(
         sell_iv - buy_iv
     };
 
-    // Check all four criteria
-    let criterion1 = cost_ratio <= 0.25;
-    let criterion2 = iv_skew >= 0.05;
-    let criterion3 = (0.15..=0.25).contains(&net_delta);
-    let criterion4 = (0.30..=0.55).contains(&buy_abs);
+    // Scene-specific thresholds
+    use crate::types::MarketScene;
+    let (cost_threshold, iv_threshold, delta_range, buy_delta_range) = match scene {
+        MarketScene::Common => (0.25, 0.05, (0.15, 0.25), (0.30, 0.55)),
+        MarketScene::CrashBottom => (0.30, 0.00, (0.25, 0.35), (0.45, 0.60)),
+        MarketScene::HighConsolidation => (0.20, 0.08, (0.10, 0.15), (0.25, 0.40)),
+        MarketScene::RallyFading => (0.15, 0.02, (0.10, 0.20), (0.25, 0.35)),
+    };
+
+    // Check all four criteria with scene-specific thresholds
+    let criterion1 = cost_ratio <= cost_threshold;
+    let criterion2 = iv_skew >= iv_threshold;
+    let criterion3 = net_delta >= delta_range.0 && net_delta <= delta_range.1;
+    let criterion4 = buy_abs >= buy_delta_range.0 && buy_abs <= buy_delta_range.1;
 
     let is_super = criterion1 && criterion2 && criterion3 && criterion4;
 
@@ -54,7 +84,8 @@ pub fn check_super_level1(
         (
             true,
             format!(
-                "AAA级 成本{:.1}% IV+{:.1}% Δ{:.2} 买Δ{:.2}",
+                "AAA级({}) 成本{:.1}% IV+{:.1}% Δ{:.2} 买Δ{:.2}",
+                scene.name_cn(),
                 cost_ratio * 100.0,
                 iv_skew * 100.0,
                 net_delta,
@@ -62,22 +93,22 @@ pub fn check_super_level1(
             )
         )
     } else {
-        // Build failure reason
+        // Build failure reason with scene-specific thresholds
         let mut reasons = Vec::new();
         if !criterion1 {
-            reasons.push(format!("成本{:.1}%>25%", cost_ratio * 100.0));
+            reasons.push(format!("成本{:.1}%>{:.0}%", cost_ratio * 100.0, cost_threshold * 100.0));
         }
         if !criterion2 {
-            reasons.push(format!("IV{:.1}%<5%", iv_skew * 100.0));
+            reasons.push(format!("IV{:.1}%<{:.0}%", iv_skew * 100.0, iv_threshold * 100.0));
         }
         if !criterion3 {
-            reasons.push(format!("NetΔ{:.2}∉[0.15,0.25]", net_delta));
+            reasons.push(format!("NetΔ{:.2}∉[{:.2},{:.2}]", net_delta, delta_range.0, delta_range.1));
         }
         if !criterion4 {
-            reasons.push(format!("买Δ{:.2}∉[0.30,0.55]", buy_abs));
+            reasons.push(format!("买Δ{:.2}∉[{:.2},{:.2}]", buy_abs, buy_delta_range.0, buy_delta_range.1));
         }
 
-        (false, format!("未达AAA: {}", reasons.join(", ")))
+        (false, format!("未达AAA({}): {}", scene.name_cn(), reasons.join(", ")))
     }
 }
 
