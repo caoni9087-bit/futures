@@ -1,5 +1,118 @@
 # Changelog
 
+## [Unreleased]
+
+### Added - Formula 3 Enhanced with Quality Filters (2026-03-05)
+
+#### Background
+Based on professional options trading audit, the original Delta Combo formula only checked net delta range but didn't distinguish between:
+1. **ATM→OTM spreads** (buy_delta ~0.50, sell_delta ~0.30): Higher gamma risk but better win probability
+2. **Deep OTM→deeper OTM spreads** (buy_delta ~0.22, sell_delta ~0.02): Lower win probability, "lottery ticket" behavior
+3. **Selling extremely OTM** (sell_delta <0.15): Minimal premium capture despite high IV
+
+#### Implementation
+Enhanced **Formula 3 (Delta Combo)** with buy/sell delta quality filters:
+- **Buy Delta Baseline**: Level 1 requires `buy_delta ≥ 0.25` to avoid deep OTM spreads
+- **Sell Delta Minimum**: Level 1 requires `sell_delta ≥ 0.15`, Level 2 requires `sell_delta ≥ 0.10`
+- **Downgrade Logic**:
+  - Net delta in [0.15, 0.25] but `buy_delta < 0.25` → Level 2 with label "深虚" (deep OTM)
+  - Net delta in [0.15, 0.25] but `sell_delta < 0.15` → Level 2 with label "卖腿过虚" (sell too OTM)
+  - Net delta in [0.10, 0.35] but `sell_delta < 0.10` → Level 3 with label "卖腿极虚" (sell extremely OTM)
+
+#### Benefits
+1. **Physical Constraint**: Acts as a constraint on Formula 1 (Cost-Width) and Formula 2 (IV Skew) to prevent "cheap + high IV but zero probability" positions
+2. **Win Probability Filter**: Ensures Level 1 combos have reasonable ITM probability (~20-40%)
+3. **Premium Capture**: Avoids selling extremely OTM options that provide minimal premium despite high IV
+4. **Transparency**: Formula description shows buy/sell delta values (e.g., "0.15~0.25 (0.20) 买Δ0.50 卖Δ0.30")
+
+#### Example - Deep OTM Spread Detection
+**Before:**
+- Buy Call Δ0.22, Sell Call Δ0.02
+- Net delta = 0.20 → Level 1 ✅ (misleading - only 22% ITM probability)
+
+**After:**
+- Same positions
+- Net delta = 0.20, but buy_delta 0.22 < 0.25 → Level 2 ⚠️
+- Label: "0.15~0.25 (0.20) 深虚Δ0.22"
+- Correctly identifies this as a lottery ticket with low win probability
+
+#### Technical Changes
+- Updated `src/formula.rs`: `calc_delta_combo()` now checks buy_delta and sell_delta baselines
+- Updated `src/types.rs`: Updated `level_desc()` to show delta requirements
+- Updated `README.md`: Documented quality filters, downgrade logic, and examples
+- Added comprehensive unit tests: `test_delta_golden_deep_otm()`, `test_delta_golden_sell_too_otm()`, `test_delta_acceptable_sell_extreme_otm()`
+
+---
+
+### Added - Formula 2 Enhanced with Vega Weighting (2026-03-05)
+
+#### Background
+Based on professional options trading audit, the original IV skew formula had two critical issues:
+1. **Calendar Spread Danger**: Near-month options naturally have higher IV than far-month due to events/earnings. A 10% IV difference in calendar spreads doesn't indicate arbitrage.
+2. **Vega Asymmetry**: Selling deep OTM options (low vega) vs buying ATM (high vega) can show 10% IV difference but capture minimal P&L due to low vega exposure.
+
+#### Implementation
+Enhanced **Formula 2 (IV Skew Arbitrage)** with vega-weighted calculation:
+- **New Formula**: `vega_weighted_skew = (sell_vega × sell_iv - buy_vega × buy_iv) / (buy_vega + sell_vega)`
+- **Fallback**: Uses raw IV difference if vega data unavailable (maintains backward compatibility)
+- **Adjusted Thresholds**:
+  - Level 1: >10% → **>8%** (more realistic for liquid markets)
+  - Level 2: >5% → **>4%** (captures more practical opportunities)
+- **Warning Added**: Documentation clarifies this formula is for VERTICAL spreads only (same expiry)
+
+#### Benefits
+1. **Vega Asymmetry Protection**: Correctly values the actual P&L potential from IV differences
+2. **More Opportunities**: Lowered thresholds from >10%/5% to >8%/4% find more practical trades
+3. **Backward Compatible**: Falls back to raw IV if vega data missing
+4. **Clear Warnings**: Documentation warns against using for calendar spreads
+
+#### Example - Vega Asymmetry Case
+**Before (Raw IV):**
+- Buy ATM Call: IV 20%, Vega 20
+- Sell OTM Call: IV 30%, Vega 2
+- Raw IV diff = 10% → Level 1 ✅ (misleading - low vega capture)
+
+**After (Vega-weighted):**
+- Same positions
+- Vega-weighted = (2×0.30 - 20×0.20) / 22 = -15.4% → Level 4 ⚠️
+- Correctly identifies this is NOT a good trade (selling low-vega option)
+
+#### Technical Changes
+- Updated `src/formula.rs`: `calc_iv_skew()` now accepts `buy_vega` and `sell_vega` parameters
+- Updated `src/scanner.rs`: Pass vega values to formula calculation
+- Updated `README.md`: Documented vega weighting, new thresholds, and calendar spread warning
+- Added comprehensive unit tests: `test_iv_skew_vega_weighted()`, `test_iv_skew_vega_asymmetry()`
+
+---
+
+### Added - Formula 1 Enhanced with Delta Filter (2026-03-05)
+
+#### Background
+Based on professional options trading audit, the original cost-width ratio formula had a **"probability trap"** - it could rank deep out-of-the-money (OTM) spreads with <5% win probability as "Level 1 Perfect" simply because they were cheap.
+
+#### Implementation
+Added **Net Delta Filter** to Formula 1 (Cost-Width Ratio):
+- **Formula**: `net_delta = |buy_delta| - |sell_delta|`
+- **New Rule**: Level 1 now requires `cost_ratio ≤ 20%` **AND** `net_delta ≥ 0.15`
+- **Downgrade Logic**: Spreads with `cost_ratio ≤ 20%` but `net_delta < 0.15` are downgraded to Level 2 with label `"≤20% (X.X%) 低ΔX.XX"`
+
+#### Benefits
+1. **Filters Lottery Tickets**: Eliminates deep OTM spreads with <15% win probability
+2. **Maintains High-Quality Level 1**: Only spreads with reasonable probability reach Level 1
+3. **Transparency**: Formula description in HTML now shows both cost ratio and net delta (e.g., `"≤20% (7.3%) Δ0.18"`)
+
+#### Example
+- **Before**: Buy Call Δ0.10, Sell Call Δ0.05 → Cost 10% → Level 1 ✅ (but 90% chance of total loss)
+- **After**: Same spread → Cost 10%, Net Δ 0.05 < 0.15 → Level 2 ⚠️ (downgraded, labeled "低Δ")
+
+#### Technical Changes
+- Updated `src/formula.rs`: `calc_cost_width()` now accepts `buy_delta` and `sell_delta` parameters
+- Updated `src/bin/scanner.rs`: HTML output displays formula description with delta info
+- Updated `README.md`: Documented the new Level 1 requirements and delta filter logic
+- Added unit tests: `test_cost_width_low_delta()` verifies downgrade behavior
+
+---
+
 ## 2026-03-05 - LLM Batch Optimization
 
 ### Changed

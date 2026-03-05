@@ -580,6 +580,7 @@ fn generate_combined_html(
                                 <span>💰 净成本: <strong>{:.2}</strong> (¥{:.0})</span>
                                 <span>📏 宽度: <strong>{:.2}</strong> (¥{:.0})</span>
                                 <span>🏆 最大收益: <strong>¥{:.0}</strong></span>
+                                <span style="color: #667eea; font-size: 0.9em;">📐 {}</span>
                             </div>"#,
                         combo.direction.label(),
                         combo.month,
@@ -601,7 +602,8 @@ fn generate_combined_html(
                         combo.net_cost_money,
                         combo.width,
                         combo.width_money,
-                        combo.max_profit_money
+                        combo.max_profit_money,
+                        combo.desc  // Add formula description
                     ));
 
                     // Add LLM analysis if available
@@ -694,6 +696,7 @@ fn generate_combined_html(
                             <span>💰 净成本: <strong>{:.2}</strong> (¥{:.0})</span>
                             <span>📏 宽度: <strong>{:.2}</strong> (¥{:.0})</span>
                             <span>🏆 最大收益: <strong>¥{:.0}</strong></span>
+                            <span style="color: #667eea; font-size: 0.9em;">📐 {}</span>
                         </div>"#,
             combo.direction.label(),
             combo.month,
@@ -716,7 +719,8 @@ fn generate_combined_html(
             combo.net_cost_money,
             combo.width,
             combo.width_money,
-            combo.max_profit_money
+            combo.max_profit_money,
+            combo.desc  // Add formula description
         ));
 
         // Add LLM analysis if available

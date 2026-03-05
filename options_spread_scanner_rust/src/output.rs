@@ -288,6 +288,7 @@ fn generate_combo_card_html(combo: &SpreadCombo) -> String {
                         <span>净成本: <strong>{:.2}</strong></span>
                         <span>最大利润: <strong class="profit">{:.2}</strong></span>
                         <span>盈亏比: <strong class="ratio">{}</strong></span>
+                        <span style="color: #667eea;">📊 {}</span>
                     </div>
                 </div>
 "#,
@@ -307,6 +308,7 @@ fn generate_combo_card_html(combo: &SpreadCombo) -> String {
         combo.net_cost,
         combo.max_profit,
         combo.risk_reward,
+        combo.desc,  // Added formula description
     )
 }
 

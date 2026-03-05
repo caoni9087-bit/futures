@@ -37,6 +37,8 @@ fn check_pair(
         sell.iv,
         buy.delta,
         sell.delta,
+        buy.vega,
+        sell.vega,
     );
 
     if level > max_level {

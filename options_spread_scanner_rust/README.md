@@ -76,20 +76,28 @@ value = net_cost / width = (buy_price - sell_price) / |sell_strike - buy_strike|
 
 **Interpretation:** Lower is better. Represents the cost efficiency of the spread.
 
+**Audit Improvements (2026-03-05):**
+- Added **Delta Filter** to avoid "probability trap"
+- Level 1 now requires `net_delta >= 0.15` to filter out deep OTM spreads
+- Prevents "lottery tickets" with <5% win probability
+- Net Delta = |buy_delta| - |sell_delta| represents combo's directional exposure
+
 **Level Thresholds:**
-| Level | Name | Threshold | Meaning |
-|-------|------|-----------|---------|
-| 1 | 完美 | ≤ 20% | Risk-reward ratio ≥ 1:4 (pay 1 to gain 4) |
-| 2 | 及格 | ≤ 33% | Professional passing line (risk-reward ≥ 1:2) |
-| 3 | 勉强 | ≤ 40% | Acceptable but not ideal |
-| 4 | 全部 | > 40% | All remaining combos |
+| Level | Name | Cost Ratio | Delta Filter | Meaning |
+|-------|------|------------|--------------|---------|
+| 1 | 完美 | ≤ 20% | net_delta ≥ 0.15 | Risk-reward ≥ 1:4 with reasonable win probability |
+| 2 | 及格 | ≤ 33% OR (≤20% but low Δ) | - | Professional passing line (risk-reward ≥ 1:2) |
+| 3 | 勉强 | ≤ 40% | - | Acceptable but not ideal |
+| 4 | 全部 | > 40% | - | All remaining combos |
 
 **Example:**
-- Buy Call @ strike 3000 for 50 points
-- Sell Call @ strike 3100 for 30 points
+- Buy Call @ strike 3000 for 50 points, Delta 0.60
+- Sell Call @ strike 3100 for 30 points, Delta 0.40
 - Net cost = 50 - 30 = 20 points
 - Width = 100 points
-- Cost-Width = 20/100 = 20% → **Level 1 (完美)**
+- Cost-Width = 20/100 = 20%
+- Net Delta = |0.60| - |0.40| = 0.20 ≥ 0.15 ✅
+- **Result: Level 1 (完美)** - Good cost ratio with reasonable probability
 
 ---
 
@@ -97,23 +105,36 @@ value = net_cost / width = (buy_price - sell_price) / |sell_strike - buy_strike|
 
 **Formula:**
 ```
-value = sell_iv - buy_iv
+vega_weighted_skew = (sell_vega × sell_iv - buy_vega × buy_iv) / (buy_vega + sell_vega)
+fallback: sell_iv - buy_iv (if vega unavailable)
 ```
 
-**Interpretation:** Higher is better. Positive value means selling the more expensive (higher IV) option.
+**Interpretation:** Higher is better. Positive value means selling the more expensive (higher IV) option, weighted by vega exposure.
+
+**Audit Improvements (2026-03-05):**
+- **Vega Weighting**: Accounts for vega asymmetry between ATM and OTM options
+- **Adjusted Thresholds**: Level 1 lowered from >10% to >8%, Level 2 from >5% to >4%
+- **Vertical Spread Only**: This formula is designed for same-expiry spreads. Calendar spreads have natural IV term structure and should not use this formula.
 
 **Level Thresholds:**
 | Level | Name | Threshold | Meaning |
 |-------|------|-----------|---------|
-| 1 | 完美 | > 10% | Epic arbitrage - sell leg IV is 10%+ higher |
-| 2 | 及格 | > 5% | Clear bubble - significant IV difference |
+| 1 | 完美 | > 8% | Strong arbitrage - vega-weighted IV advantage >8% |
+| 2 | 及格 | > 4% | Clear bubble - significant vega-weighted IV difference |
 | 3 | 勉强 | > 0% | Selling more expensive than buying |
 | 4 | 全部 | ≤ 0% | All remaining (buying higher IV) |
 
-**Example:**
+**Example 1 - Raw IV (no vega data):**
 - Buy Call with IV = 25%
-- Sell Call with IV = 38%
-- IV Skew = 38% - 25% = 13% → **Level 1 (完美)**
+- Sell Call with IV = 35%
+- IV Skew = 35% - 25% = 10% → **Level 1 (完美)**
+
+**Example 2 - Vega-weighted (with vega data):**
+- Buy ATM Call: IV = 20%, Vega = 20
+- Sell OTM Call: IV = 30%, Vega = 2
+- Raw IV diff = 10% (would be Level 1 in old system)
+- Vega-weighted = (2×0.30 - 20×0.20) / 22 = -15.4% → **Level 4**
+- **Correctly identifies** that selling low-vega OTM doesn't capture much value
 
 ---
 
@@ -124,20 +145,45 @@ value = sell_iv - buy_iv
 value = |buy_delta| - |sell_delta|
 ```
 
-**Interpretation:** Target value around 0.20. This balances probability of profit with premium received.
+**Interpretation:** Target value around 0.20. This balances probability of profit with premium received. Net delta represents the combo's directional exposure and win probability.
+
+**Audit Improvements (2026-03-05):**
+- **Buy Delta Baseline**: Level 1 requires `buy_delta ≥ 0.25` to avoid deep OTM spreads with low win probability
+- **Sell Delta Minimum**: Level 1 requires `sell_delta ≥ 0.15` to avoid selling extremely OTM options that provide minimal premium
+- **Quality Filters**: Distinguishes between ATM→OTM spreads (higher gamma risk, better probability) vs deep OTM→deeper OTM spreads (lower probability, minimal premium)
 
 **Level Thresholds:**
-| Level | Name | Range | Meaning |
-|-------|------|-------|---------|
-| 1 | 完美 | 0.15 ~ 0.25 | Golden zone - optimal delta spread |
-| 2 | 及格 | 0.10 ~ 0.35 | Acceptable range |
-| 3 | 勉强 | > 0 | Positive delta spread |
-| 4 | 全部 | ≤ 0 | All remaining |
+| Level | Name | Net Delta Range | Buy Delta | Sell Delta | Meaning |
+|-------|------|-----------------|-----------|------------|---------|
+| 1 | 完美 | 0.15 ~ 0.25 | ≥ 0.25 | ≥ 0.15 | Golden zone - balanced win probability (~20-40%) with reasonable premium capture |
+| 2 | 及格 | 0.10 ~ 0.35 | - | ≥ 0.10 | Acceptable range, or golden zone with quality issues |
+| 3 | 勉强 | > 0 | - | - | Positive delta spread |
+| 4 | 全部 | ≤ 0 | - | - | All remaining |
 
-**Example:**
-- Buy Call with delta = 0.45
-- Sell Call with delta = 0.25
-- Delta spread = |0.45| - |0.25| = 0.20 → **Level 1 (完美)**
+**Example 1 - Perfect Level 1:**
+- Buy Call with delta = 0.50 (ATM)
+- Sell Call with delta = 0.30 (slightly OTM)
+- Net delta = |0.50| - |0.30| = 0.20 ✅
+- Buy delta 0.50 ≥ 0.25 ✅
+- Sell delta 0.30 ≥ 0.15 ✅
+- **Result: Level 1 (完美)** - Good probability (~30-50% ITM) with decent premium
+
+**Example 2 - Downgraded (Deep OTM):**
+- Buy Call with delta = 0.22 (deep OTM)
+- Sell Call with delta = 0.02 (extremely OTM)
+- Net delta = 0.20 (in golden range)
+- But buy delta 0.22 < 0.25 ❌
+- **Result: Level 2 (及格) with "深虚" label** - Low win probability (~22% ITM), lottery ticket behavior
+
+**Example 3 - Downgraded (Sell Too OTM):**
+- Buy Call with delta = 0.30
+- Sell Call with delta = 0.10 (very OTM)
+- Net delta = 0.20 (in golden range)
+- But sell delta 0.10 < 0.15 ❌
+- **Result: Level 2 (及格) with "卖腿过虚" label** - Selling too far OTM captures minimal premium
+
+**Physical Constraint:**
+This formula acts as a **physical constraint** on Formula 1 (Cost-Width) and Formula 2 (IV Skew). It prevents selecting positions that "look cheap and have high IV but have near-zero probability of profit."
 
 ---
 
