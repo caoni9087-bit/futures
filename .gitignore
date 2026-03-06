@@ -5,6 +5,7 @@ output/
 .DS_Store
 option_quotes/
 .env
+auto/data/
 
 # Rust
 target/
