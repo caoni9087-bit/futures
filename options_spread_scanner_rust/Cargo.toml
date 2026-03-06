@@ -19,3 +19,7 @@ path = "src/lib.rs"
 [[bin]]
 name = "spread-scanner"
 path = "src/bin/scanner.rs"
+
+[[bin]]
+name = "combined-scanner"
+path = "src/bin/combined_scanner.rs"

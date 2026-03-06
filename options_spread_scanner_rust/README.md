@@ -33,9 +33,18 @@ A high-performance options spread scanner written in Rust. Scans option chains f
 
 - **4-leg neutral strategy** for range-bound markets
 - **Credit-to-Width Ratio** filtering (≥30% professional baseline)
+- **Three audit enhancements** for risk management:
+  1. **Probability Paradox Check**: Total Short Delta ≤ 0.30
+  2. **Wing Symmetry Check**: min_width/max_width ≥ 0.80
+  3. **Quality Level System**: 4 levels (Perfect, Excellent, Good, Marginal)
+- **Super Level 1 (Asymmetric Iron Condor)** - IV skew exploitation for 45%+ credit ratios:
+  - Efficiency Score ≥ 0.55
+  - Balance Factor 50% ~ 80%
+  - Net Delta -0.05 ~ +0.05
+  - IV Skew Gap > 8%
 - **Target delta** optimization for short legs (default: 0.20)
 - **Wing width** customization (default: 100 points)
-- **HTML report** with color-coded quality levels
+- **HTML report** with color-coded quality levels and audit metrics
 - **Complements vertical spreads** for complete market coverage
 
 ---
@@ -62,6 +71,10 @@ Binaries will be at:
 # Scan with custom filters
 ./target/release/spread-scanner --symbol 沪铜 --min-profit 5000 --min-rr 5.0
 
+# Maximum vertical spread combinations (all filters relaxed)
+./target/release/spread-scanner --symbol 沪深300 --level 4 \
+  --min-vol 0 --min-delta 0 --min-rr 0 --min-profit 0
+
 # Scan all products
 ./target/release/spread-scanner
 # Output: result/scan_report.html
@@ -82,7 +95,65 @@ Binaries will be at:
   --min-credit-ratio 0.35 \
   --target-delta 0.25 \
   --wing-width 150
+
+# Maximum iron condor combinations (all filters relaxed)
+./target/release/iron_condor_scanner --symbol 沪深300 --level 4 \
+  --min-vol 0 --min-delta 0 --min-rr 0 --min-profit 0 \
+  --min-credit-ratio 0.05 --max-short-delta 0.90 --min-symmetry 0.20
+
+# Find Super Level 1 (Asymmetric Iron Condor) only
+./target/release/iron_condor_scanner --symbol 沪深300 --super-only
+
+# Maximum Super Level 1 combinations (all optional filters disabled)
+./target/release/iron_condor_scanner --super-only \
+  --min-vol 0 --min-delta 0 --min-rr 0 --min-profit 0 \
+  --level 4 --top 0
+
+# Scan all products for Super Level 1
+./target/release/iron_condor_scanner --super-only
 ```
+
+### Combined Scanner (NEW) - One Report for Both Strategies
+
+The combined scanner runs both vertical spread and iron condor scanners, outputting only **Super Level 1 (AAA级)** combos in a single unified HTML report.
+
+```bash
+# Build
+cargo build --release
+
+# Run combined scanner (default: standard filters, Super Level 1 only)
+./target/release/combined-scanner
+
+# Scan a single product
+./target/release/combined-scanner --symbol 沪铝
+
+# Maximum mode: relax ALL filters to get MAXIMUM Super Level 1 combos
+./target/release/combined-scanner --maximum
+
+# Maximum mode for a specific product
+./target/release/combined-scanner --symbol 沪深300 --maximum
+
+# Custom scene with maximum mode
+./target/release/combined-scanner --maximum --scene crash_bottom
+
+# Custom filters (without maximum mode)
+./target/release/combined-scanner --min-vol 50 --min-delta 0.03 --min-rr 2.0 --min-profit 1000
+```
+
+**Combined Scanner Flags:**
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--maximum` | false | Relax ALL filters to get maximum Super Level 1 combos |
+| `--scene` | common | Market scene for Super Level 1 criteria |
+| `--min-vol` | 100 | Minimum volume (ignored with --maximum) |
+| `--min-delta` | 0.05 | Minimum |delta| (ignored with --maximum) |
+| `--min-rr` | 3.0 | Minimum risk-reward (ignored with --maximum) |
+| `--min-profit` | 2000 | Minimum max profit ¥ (ignored with --maximum) |
+
+**Output:** `result/combined_report.html` with two sections:
+1. **Vertical Spreads** - Bull Call / Bear Put AAA级 combos
+2. **Iron Condors** - Asymmetric Iron Condor AAA级 combos
 
 ### Super Level 1 (AAA级) - Finding the Best Opportunities
 

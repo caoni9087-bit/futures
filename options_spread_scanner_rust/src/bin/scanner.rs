@@ -299,6 +299,169 @@ fn format_combo_for_llm(combo: &SpreadCombo) -> String {
     )
 }
 
+/// Generate audit tags HTML for Super Level 1 combos
+fn generate_audit_tags_html_scanner(combo: &SpreadCombo) -> String {
+    use options_spread_scanner::SpreadDirection;
+
+    let is_bull = matches!(combo.direction, SpreadDirection::BullCall);
+
+    // Calculate audit metrics
+    let cost_width_ratio = combo.net_cost / combo.width;
+    let net_delta = combo.buy_delta.abs() - combo.sell_delta.abs();
+    let iv_skew = combo.sell_iv - combo.buy_iv;
+
+    // Phase 2: Math Metrics
+    let cost_width_pass = if is_bull {
+        cost_width_ratio <= 0.25
+    } else {
+        cost_width_ratio <= 0.30
+    };
+    let cost_width_class = if cost_width_pass { "fail" } else { "pass" }; // Red if pass (rule met)
+    let cost_width_tooltip = format!(
+        "性价比审计: 成本宽度比 {:.1}%。{} 要求 {}。{}",
+        cost_width_ratio * 100.0,
+        if is_bull { "看涨" } else { "看跌" },
+        if is_bull { "≤25%" } else { "≤30%" },
+        if cost_width_pass { "✓ 符合 Super Level 1 标准" } else { "✗ 未达标" }
+    );
+
+    let net_delta_pass = net_delta >= 0.15 && net_delta <= 0.25;
+    let net_delta_class = if net_delta_pass { "fail" } else { "pass" };
+    let net_delta_tooltip = format!(
+        "胜率平衡审计: 净Delta {:.3}，要求 0.15~0.25。{}",
+        net_delta,
+        if net_delta_pass { "✓ 符合标准" } else { "✗ 未达标" }
+    );
+
+    let buy_delta_pass = combo.buy_delta.abs() >= 0.35 && combo.buy_delta.abs() <= 0.50;
+    let buy_delta_class = if buy_delta_pass { "fail" } else { "pass" };
+    let buy_delta_tooltip = format!(
+        "质量门槛审计: 买入腿Delta {:.3}，要求 0.35~0.50 (近ATM)。{}",
+        combo.buy_delta.abs(),
+        if buy_delta_pass { "✓ 符合标准" } else { "✗ 未达标" }
+    );
+
+    let iv_skew_pass = iv_skew > 0.03;
+    let iv_skew_class = if iv_skew_pass { "fail" } else { "pass" };
+    let iv_skew_tooltip = format!(
+        "偏度套利审计: IV偏度 {:.1}%，要求 >3%。卖出腿IV应高于买入腿。{}",
+        iv_skew * 100.0,
+        if iv_skew_pass { "✓ 符合标准" } else { "✗ 未达标" }
+    );
+
+    // Phase 3: Execution Quality
+    let slippage_estimate = combo.buy_price * 0.01 + combo.sell_price * 0.01; // 1% bid-ask estimate
+    let slippage_ratio = slippage_estimate / combo.net_cost;
+    let slippage_pass = slippage_ratio < 0.10;
+    let slippage_class = if slippage_pass { "fail" } else { "pass" };
+    let slippage_tooltip = format!(
+        "流动性磨损审计: 预估滑点占成本 {:.1}%，要求 <10%。{}",
+        slippage_ratio * 100.0,
+        if slippage_pass { "✓ 符合标准" } else { "✗ 可能存在较大滑点" }
+    );
+
+    let oi_pass = combo.buy_vol > 500.0 && combo.sell_vol > 500.0;
+    let oi_class = if oi_pass { "fail" } else { "pass" };
+    let oi_tooltip = format!(
+        "持仓深度审计: 买入腿成交量 {:.0}，卖出腿成交量 {:.0}。要求两腿均 >500。{}",
+        combo.buy_vol,
+        combo.sell_vol,
+        if oi_pass { "✓ 符合标准" } else { "✗ 流动性不足" }
+    );
+
+    // DTE audit - always grey (we don't have DTE data)
+    let dte_class = "pass";
+    let dte_tooltip = "时间衰减审计: 建议持仓期 20~45 天。需手动检查到期日。";
+
+    format!(
+        r#"
+                            <div class="audit-tags-section">
+                                <div style="font-size: 11px; font-weight: bold; color: #9b59b6; margin-bottom: 8px;">
+                                    🔍 Super Level 1 审计标签
+                                </div>
+
+                                <div class="audit-phase">
+                                    <div class="audit-phase-title">Phase 1: 趋势确认 (展示项)</div>
+                                    <span class="audit-tag pass">
+                                        均线排列审计
+                                        <span class="tooltip">需手动确认：标的价格是否站上（看涨）或跌破（看跌）20日及60日均线。</span>
+                                    </span>
+                                    <span class="audit-tag pass">
+                                        动能放量审计
+                                        <span class="tooltip">需手动确认：最近3个交易日的成交量是否配合趋势方向放大。</span>
+                                    </span>
+                                    <span class="audit-tag pass">
+                                        波动率环境审计
+                                        <span class="tooltip">需手动确认：IV Rank < 50% 为低波环境，适合做多波动率（买入价差）。</span>
+                                    </span>
+                                </div>
+
+                                <div class="audit-phase">
+                                    <div class="audit-phase-title">Phase 2: 组合构建 (数学指标)</div>
+                                    <span class="audit-tag {}">
+                                        性价比审计
+                                        <span class="tooltip">{}</span>
+                                    </span>
+                                    <span class="audit-tag {}">
+                                        胜率平衡审计
+                                        <span class="tooltip">{}</span>
+                                    </span>
+                                    <span class="audit-tag {}">
+                                        质量门槛审计
+                                        <span class="tooltip">{}</span>
+                                    </span>
+                                    <span class="audit-tag {}">
+                                        偏度套利审计
+                                        <span class="tooltip">{}</span>
+                                    </span>
+                                </div>
+
+                                <div class="audit-phase">
+                                    <div class="audit-phase-title">Phase 3: 执行质量</div>
+                                    <span class="audit-tag {}">
+                                        流动性磨损审计
+                                        <span class="tooltip">{}</span>
+                                    </span>
+                                    <span class="audit-tag {}">
+                                        持仓深度审计
+                                        <span class="tooltip">{}</span>
+                                    </span>
+                                    <span class="audit-tag {}">
+                                        时间衰减审计
+                                        <span class="tooltip">{}</span>
+                                    </span>
+                                </div>
+
+                                <div class="audit-phase">
+                                    <div class="audit-phase-title">Phase 4: 管理与特别通行证 (提示项)</div>
+                                    <span class="audit-tag pass">
+                                        止盈止损设定
+                                        <span class="tooltip">收益 50%-75% 止盈；价格破买入行权价或亏损 50% 成本时止损。</span>
+                                    </span>
+                                    <span class="audit-tag pass">
+                                        时间止损预警
+                                        <span class="tooltip">持仓 10 个交易日无突破强制离场，防止 Theta 吞噬。</span>
+                                    </span>
+                                    <span class="audit-tag pass">
+                                        牛市偏度提示
+                                        <span class="tooltip">寻找"隐性右偏"：市场大涨时虚值 Call 的 IV 常被推高。若 Sell Leg IV 显著高于 Buy Leg，即为"白嫖"情绪溢价，可适当放宽其他要求。</span>
+                                    </span>
+                                    <span class="audit-tag pass">
+                                        熊市膨胀提示
+                                        <span class="tooltip">警惕"IV 膨胀"：大跌时 Put 极贵，Cost-Width Ratio 允许放宽至 30%。不要死守 25% 门槛，因为 Delta 端的快速收益将覆盖额外成本。</span>
+                                    </span>
+                                </div>
+                            </div>"#,
+        cost_width_class, cost_width_tooltip,
+        net_delta_class, net_delta_tooltip,
+        buy_delta_class, buy_delta_tooltip,
+        iv_skew_class, iv_skew_tooltip,
+        slippage_class, slippage_tooltip,
+        oi_class, oi_tooltip,
+        dte_class, dte_tooltip,
+    )
+}
+
 fn main() {
     // Load .env from multiple possible locations
     // Try: current dir -> parent dir -> grandparent dir
@@ -470,6 +633,17 @@ fn generate_combined_html(
         .super-level1-indicator { margin-top: 12px; padding: 12px; background: linear-gradient(135deg, #fff9e6 0%, #fffbf0 100%); border-left: 4px solid #ffd700; border-radius: 0 6px 6px 0; }
         .super-title { font-weight: bold; color: #d4a017; margin-bottom: 6px; font-size: 14px; }
         .super-desc { font-size: 13px; color: #666; line-height: 1.6; }
+
+        /* Audit Tags for Super Level 1 */
+        .audit-tags-section { margin-top: 12px; padding: 12px; background: linear-gradient(to right, #f8f5ff 0%, #fff 100%); border-radius: 8px; border-left: 3px solid #9b59b6; }
+        .audit-phase { margin-bottom: 10px; }
+        .audit-phase-title { font-size: 12px; font-weight: bold; color: #666; margin-bottom: 5px; }
+        .audit-tag { display: inline-block; padding: 3px 8px; margin: 2px 2px 2px 0; border-radius: 4px; font-size: 10px; font-weight: bold; cursor: help; position: relative; }
+        .audit-tag.pass { background: #e0e0e0; color: #666; }
+        .audit-tag.fail { background: #ef5350; color: white; }
+        .audit-tag .tooltip { visibility: hidden; width: 300px; background-color: #333; color: #fff; text-align: left; border-radius: 6px; padding: 10px; position: absolute; z-index: 1000; bottom: 125%; left: 50%; margin-left: -150px; opacity: 0; transition: opacity 0.3s; font-size: 11px; font-weight: normal; line-height: 1.4; box-shadow: 0 4px 12px rgba(0,0,0,0.3); }
+        .audit-tag .tooltip::after { content: ""; position: absolute; top: 100%; left: 50%; margin-left: -5px; border-width: 5px; border-style: solid; border-color: #333 transparent transparent transparent; }
+        .audit-tag:hover .tooltip { visibility: visible; opacity: 1; }
     </style>
     <script>
         function switchTab(tabName) {
@@ -666,6 +840,9 @@ fn generate_combined_html(
                             </div>"#,
                             combo.super_level1_desc
                         ));
+
+                        // Add audit tags section
+                        html.push_str(&generate_audit_tags_html_scanner(combo));
                     }
 
                     // Add LLM analysis if available

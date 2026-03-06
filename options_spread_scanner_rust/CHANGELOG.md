@@ -2,6 +2,262 @@
 
 ## [Unreleased]
 
+### Added - Unified Filtering System (2026-03-05)
+
+#### Background
+The Iron Condor scanner now uses the same filtering system as the Vertical Spread scanner, providing a consistent user experience across both strategies. This makes it easier to switch between scanners and apply the same filtering logic.
+
+#### New CLI Flags for Iron Condor Scanner
+
+**Common Flags (matching Vertical Spread scanner):**
+- `--level` (short: `-l`, default: 2) - Maximum quality level to show (1-4)
+- `--top` (short: `-t`, default: 10) - Top N results per quality level
+- `--min-vol` (default: 100) - Minimum volume for each leg (0 to disable)
+- `--min-delta` (default: 0.05) - Minimum abs(delta) for each leg (0 to disable)
+- `--min-rr` (default: 0.3) - Minimum risk-reward ratio (0 to disable)
+- `--min-profit` (default: 1000) - Minimum max profit in yuan (0 to disable)
+- `--scene` (default: common) - Market scene for Super Level 1 criteria
+
+#### Unified Filtering Pipeline (7 Stages)
+
+Both scanners now apply filters in the same order:
+
+1. **Volume Filter** (`--min-vol`) - Applied during option pair generation
+2. **Delta Filter** (`--min-delta`) - Applied during option pair generation
+3. **Quality Level Filter** (`--level`) - Applied after combo generation
+4. **Risk-Reward Filter** (`--min-rr`) - Applied during combo generation
+5. **Profit Filter** (`--min-profit`) - Applied during combo generation
+6. **Top N Filter** (`--top`) - Applied after sorting
+7. **Super Level 1 Filter** (`--super-only`) - Final filter
+
+#### Risk-Reward Ratio Interpretation
+
+**Vertical Spreads (default: 3.0):**
+- Risk 1 to make 3+
+- Example: Risk ¥1,000 to make ¥3,000+
+
+**Iron Condors (default: 0.3):**
+- Risk 3 to make 1 (credit/max_loss ≥ 0.3)
+- Example: Risk ¥3,000 to make ¥1,000
+
+#### Usage Examples
+
+**Maximum Opportunities:**
+```bash
+# Vertical Spreads
+./target/release/spread-scanner --level 4 \
+  --min-vol 0 --min-delta 0 --min-rr 0 --min-profit 0
+
+# Iron Condors
+./target/release/iron_condor_scanner --level 4 \
+  --min-vol 0 --min-delta 0 --min-rr 0 --min-profit 0
+```
+
+**High Quality Only:**
+```bash
+# Vertical Spreads
+./target/release/spread-scanner --level 1 \
+  --min-vol 200 --min-delta 0.10 --min-rr 5.0 --min-profit 5000
+
+# Iron Condors
+./target/release/iron_condor_scanner --level 1 \
+  --min-vol 200 --min-delta 0.10 --min-rr 0.5 --min-profit 3000
+```
+
+**Super Level 1 Only:**
+```bash
+# Vertical Spreads
+./target/release/spread-scanner --super-only
+
+# Iron Condors
+./target/release/iron_condor_scanner --super-only
+```
+
+#### Documentation
+- Created `UNIFIED_FILTERING_GUIDE.md` (comprehensive guide with examples)
+- Updated README.md with unified CLI flags section
+- Both scanners now have consistent filtering behavior
+
+#### Benefits
+1. **Consistency**: Same flags and behavior across both scanners
+2. **Flexibility**: 7-stage filtering pipeline with granular control
+3. **Simplicity**: Sensible defaults for quick scans
+4. **Power**: Advanced filters for research and optimization
+
+---
+
+### Added - Iron Condor Super Level 1 (Asymmetric Iron Condor) (2026-03-05)
+
+#### Background
+Super Level 1 (Asymmetric Iron Condor) is a professional-grade strategy that exploits IV (Implied Volatility) skew to achieve credit-to-width ratios of **45%+** - far above the standard 30% baseline. In most markets (especially indices), Put IV is significantly higher than Call IV due to crash fear and institutional put buying for portfolio protection.
+
+#### Three Dimensions of Asymmetry
+
+**1. Skew-Adjusted Delta Targets**
+- Put Side (Expensive): Sell 0.15Δ Put (further out due to high IV)
+- Call Side (Cheap): Sell 0.25Δ Call (closer in to capture premium)
+
+**2. Fat Wing Logic**
+- Make expensive side (Put) wider to collect more premium
+- Keep cheap side (Call) narrower - adds premium without increasing max_width
+- Result: Higher credit ratio without additional risk
+
+**3. IV Smile Arbitrage**
+- When IV skew is extreme (>10%), consider Broken Wing Iron Condor
+- One wing becomes "almost free" protection
+
+#### Super Level 1 Criteria (ALL FIVE Required)
+
+| Criterion | Threshold | Rationale |
+|-----------|-----------|-----------|
+| **Credit-to-Width Ratio** | **≥ 45%** | Extreme premium collection |
+| **Efficiency Score (E)** | **≥ 0.55** | IV skew exploitation (10%+ boost) |
+| **Balance Factor (B)** | **50% ~ 80%** | Allows asymmetry but prevents degenerate cases |
+| **Net Delta** | **-0.05 ~ +0.05** | Delta neutral (directionally balanced) |
+| **IV Skew Gap** | **> 8%** | Significant IV advantage on one side |
+
+#### New Formulas
+
+**Efficiency Score:**
+```
+E = (Credit / Max_Wing) × (1 + (IV_Put - IV_Call) / IV_Call)
+```
+
+**Balance Factor:**
+```
+B = Min(Call_Wing, Put_Wing) / Max(Call_Wing, Put_Wing)
+```
+
+**Net Delta:**
+```
+Net_Delta = Δ_buy_call + Δ_sell_call + Δ_sell_put + Δ_buy_put
+```
+
+#### New CLI Flag
+```bash
+--super-only    # Show only Super Level 1 opportunities
+```
+
+#### New Struct Fields
+- `iv_skew_gap: f64` - IV_Put - IV_Call
+- `efficiency_score: f64` - E formula result
+- `balance_factor: f64` - B formula result
+- `net_delta: f64` - Net delta of entire position
+- `is_super_level1: bool` - Whether all 5 criteria are met
+
+#### Enhanced HTML Report
+- **Super Level 1 Summary Section** - Shows count and criteria
+- **Purple Gradient Styling** - Distinctive visual indicator
+- **Super Badge** - "🏆 Super Level 1 (不对称铁鹰)"
+- **Super Metrics Section** - Displays all 5 criteria with icons
+- **Risk Warning** - Reminds about early exit requirements
+
+#### Risk Management
+
+**CRITICAL: Super Level 1 is in the "Probability Trap"**
+
+When credit ratio reaches 45%+:
+- Breakeven is very close to current price
+- Gamma risk explodes near expiry
+- MUST exit at 30-50% of max profit OR 50% time passed
+- Use 50% of normal position size
+
+#### Usage Examples
+
+```bash
+# Find Super Level 1 only
+./target/release/iron_condor_scanner --symbol 沪深300 --super-only
+
+# Scan all products for Super Level 1
+./target/release/iron_condor_scanner --super-only
+
+# Regular scan (Super Level 1 highlighted at top)
+./target/release/iron_condor_scanner --symbol 沪深300
+```
+
+#### Documentation
+- Created `IRON_CONDOR_SUPER_LEVEL1_GUIDE.md` (comprehensive guide)
+- Updated README.md with Super Level 1 section
+- Updated IRON_CONDOR_FORMULA_AUDIT.md with Super Level 1 criteria
+
+---
+
+### Enhanced - Iron Condor Formula Audit System (2026-03-05)
+
+#### Background
+Based on professional options trading audit, the Iron Condor scanner's Credit-to-Width Ratio formula has been enhanced with three additional audit checks to ensure quality and risk management. The original formula only checked credit ratio, which could miss hidden risks like high delta exposure or asymmetric wings.
+
+#### Three Audit Enhancements
+
+**1. Probability Paradox Check (概率悖论检查)**
+- Formula: `total_short_delta = |sell_call_delta| + |sell_put_delta|`
+- Standard: Total Short Delta ≤ 0.30 (30%)
+- Purpose: Prevents high credit ratio achieved by sacrificing win rate
+- Risk: High credit often means strikes too close to current price
+
+**2. Wing Symmetry Check (翅膀对称性检查)**
+- Formula: `wing_symmetry = min_wing_width / max_wing_width`
+- Standard: Wing Symmetry ≥ 0.80 (80%)
+- Purpose: Ensures true iron condor structure (not a disguised vertical spread)
+- Risk: Asymmetric wings create biased directional exposure
+
+**3. Quality Level System (质量等级体系)**
+- Level 1 (完美): Credit ≥40%, Short Delta ≤30%, Symmetry ≥80%
+- Level 2 (优秀): Credit ≥30%, Short Delta ≤30%, Symmetry ≥80%
+- Level 3 (及格): Credit ≥30% but fails other checks
+- Level 4 (勉强): Credit <30% (below professional baseline)
+
+#### New CLI Flags
+```bash
+--max-short-delta <FLOAT>    # Maximum total short delta (default: 0.30)
+--min-symmetry <FLOAT>       # Minimum wing symmetry ratio (default: 0.80)
+```
+
+#### Enhanced HTML Report
+- Color-coded quality levels (Perfect/Excellent/Good/Marginal)
+- Audit metrics section showing:
+  - Total Short Delta percentage
+  - Wing Symmetry percentage
+  - Quality Level with name
+- Summary shows distribution across all 4 quality levels
+- Sorting by quality level first, then credit ratio
+
+#### Technical Implementation
+- Added `total_short_delta`, `wing_symmetry`, `quality_level`, `quality_name` fields to `IronCondor` struct
+- Implemented `calculate_quality_level()` function with 4-level logic
+- Added audit checks in `find_iron_condors()` to filter by delta and symmetry
+- Updated HTML generation with new CSS classes and audit section
+- Updated console output to show quality level distribution
+
+#### Documentation
+- Created `IRON_CONDOR_FORMULA_AUDIT.md` (267 lines) with complete audit explanation
+- Updated `README.md` with audit features
+- Real-world examples showing why audit checks matter
+
+#### Example - Audit in Action
+```
+Iron Condor A (Looks Good, Actually Risky):
+Credit Ratio: 50% ✅ Excellent!
+Total Short Delta: 0.45 ❌ TOO HIGH (45% breach probability)
+Wing Symmetry: 100% ✅
+Quality Level: 3 (及格-高Delta风险)
+
+Analysis: High credit ratio is attractive, but 45% combined breach
+probability means sacrificing win rate for premium. Use smaller position
+size or skip.
+
+Iron Condor B (True Quality):
+Credit Ratio: 42% ✅
+Total Short Delta: 0.30 ✅ (30% breach probability)
+Wing Symmetry: 100% ✅
+Quality Level: 1 (完美)
+
+Analysis: Excellent credit with reasonable probability. Professional-grade
+opportunity.
+```
+
+---
+
 ### Added - Iron Condor Scanner (2026-03-05)
 
 #### Background
