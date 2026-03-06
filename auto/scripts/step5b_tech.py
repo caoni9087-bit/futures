@@ -16,10 +16,10 @@ from datetime import datetime
 
 # Add project root to path
 SCRIPT_DIR = Path(__file__).parent
-PROJECT_ROOT = SCRIPT_DIR.parent
+PROJECT_ROOT = SCRIPT_DIR.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from util.tech_analysis import (
+from auto.util.tech_analysis import (
     get_all_main_contracts,
     get_ohlcv_data,
     analyze_contract,

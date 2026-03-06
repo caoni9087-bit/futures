@@ -19,10 +19,10 @@ from datetime import datetime
 
 # 添加项目根目录到路径
 SCRIPT_DIR = Path(__file__).parent
-PROJECT_ROOT = SCRIPT_DIR.parent
+PROJECT_ROOT = SCRIPT_DIR.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from util.llm_client import LLMClient
+from auto.util.llm_client import LLMClient
 
 def load_polymarket_data(base_dir):
     """从 Step 0 生成的 JSON 文件加载 Polymarket 数据"""

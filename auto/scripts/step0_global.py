@@ -16,10 +16,10 @@ from pathlib import Path
 
 # Add project root to sys.path
 file_path = Path(__file__).resolve()
-project_root = file_path.parent.parent
+project_root = file_path.parent.parent.parent
 sys.path.append(str(project_root))
 
-from util.llm_client import LLMClient
+from auto.util.llm_client import LLMClient
 
 # yfinance 数据源
 try:

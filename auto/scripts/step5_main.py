@@ -18,7 +18,7 @@ from pathlib import Path
 def run_sub_step(script_name, args):
     """运行子步骤脚本"""
     cwd = os.getcwd()
-    script_path = os.path.join(cwd, "scripts", script_name)
+    script_path = os.path.join(cwd, "auto", "scripts", script_name)
     
     if not os.path.exists(script_path):
         print(f"⚠️ Script not found: {script_name}", file=sys.stderr)

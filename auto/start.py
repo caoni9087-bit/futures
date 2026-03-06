@@ -13,9 +13,9 @@ from datetime import datetime
 
 # Add project root to path
 PROJECT_ROOT = Path(__file__).parent
-sys.path.insert(0, str(PROJECT_ROOT))
+sys.path.insert(0, str(PROJECT_ROOT.parent))
 
-from util.scp_upload import upload_report
+from auto.util.scp_upload import upload_report
 
 
 def main():
@@ -45,13 +45,13 @@ def main():
         print(f"⚠️ Warning: No virtual environment detected.")
 
     # Construct command
-    script_path = Path("scripts/run_single.py")
+    script_path = PROJECT_ROOT / "scripts" / "run_single.py"
     if not script_path.exists():
         print(f"❌ Error: {script_path} not found.")
         return
 
     # Calculate expected output directory (matches run_single.py default)
-    output_dir = Path(f"output/{datetime.now().strftime('%Y%m%d')}_review_{code}")
+    output_dir = PROJECT_ROOT.parent / f"output/{datetime.now().strftime('%Y%m%d')}_review_{code}"
 
     cmd = [python_exe, str(script_path), "--code", code]
     

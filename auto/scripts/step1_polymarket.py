@@ -8,11 +8,11 @@ from datetime import datetime
 
 # Add project root to sys.path
 file_path = Path(__file__).resolve()
-project_root = file_path.parent.parent
+project_root = file_path.parent.parent.parent
 sys.path.append(str(project_root))
 
-from util.gmail_poly import fetch_latest_email_body
-from util.llm_client import LLMClient
+from auto.util.gmail_poly import fetch_latest_email_body
+from auto.util.llm_client import LLMClient
 
 POLYMARKET_PROMPT = """
 你是一位专注于预测市场 (Prediction Markets) 的套利交易员。请根据以下 Polymarket 的"Smart Money"信号，分析当前市场的风险偏好与潜在黑天鹅事件。

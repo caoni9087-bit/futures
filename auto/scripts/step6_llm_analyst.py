@@ -17,10 +17,10 @@ from datetime import datetime
 
 # Add project root to path to allow importing 'util'
 SCRIPT_DIR = Path(__file__).resolve().parent
-PROJECT_ROOT = SCRIPT_DIR.parent
+PROJECT_ROOT = SCRIPT_DIR.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from util.llm_client import LLMClient
+from auto.util.llm_client import LLMClient
 
 def load_json(path):
     if path.exists():

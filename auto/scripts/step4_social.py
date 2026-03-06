@@ -10,7 +10,7 @@ from datetime import datetime
 
 # Add project root to sys.path
 SCRIPT_DIR = Path(__file__).parent
-PROJECT_ROOT = SCRIPT_DIR.parent
+PROJECT_ROOT = SCRIPT_DIR.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 def run_node_script(script_path, since_arg="today"):

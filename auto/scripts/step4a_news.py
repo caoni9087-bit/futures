@@ -21,10 +21,10 @@ from datetime import datetime
 
 # 添加项目根目录到路径
 SCRIPT_DIR = Path(__file__).parent
-PROJECT_ROOT = SCRIPT_DIR.parent
+PROJECT_ROOT = SCRIPT_DIR.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from util.llm_client import LLMClient
+from auto.util.llm_client import LLMClient
 
 # API配置
 API_HOST = "http://127.0.0.1:8000"

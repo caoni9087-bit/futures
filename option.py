@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 import sys
 import re
-from util.options_api_config import OPTIONS_API_CONFIG, get_api_config
-from util.optionchain import fetch_and_save_options
+from auto.util.options_api_config import OPTIONS_API_CONFIG, get_api_config
+from auto.util.optionchain import fetch_and_save_options
 
 # Mapping Futures Code to Option Product Name
 CODE_TO_NAME = {
