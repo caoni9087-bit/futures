@@ -292,7 +292,7 @@ Agent 分析需回答 (Language: Chinese):
    - 重点关注: 突发变故、政策转向、不可抗力。
 
 3. **写入结果**:
-   - 将分析填入 `output/.../step_result/step4a_result.md`。
+   - **核心任务**: Agent 必须综合新闻数据，生成深度分析内容并 **彻底替换** `output/.../step_result/step4a_result.md` 文件中的 `<!-- AGENT_ANALYSIS_START -->` 和 `<!-- AGENT_ANALYSIS_END -->` 之间的占位符内容。
 
 ---
 
@@ -314,7 +314,7 @@ Agent 分析需回答 (Language: Chinese):
    - 过滤: 剔除成交量极低或形态杂乱的品种。
 
 3. **写入结果**:
-   - 将分析填入 `output/.../step_result/step4b_result.md`。
+   - 将分析填入 `output/.../step_result/step4b_result.md` 的适当位置。
 
 ---
 
@@ -337,7 +337,7 @@ Agent 分析需回答 (Language: Chinese):
    - 寻找 "IV/PCR 与 价格趋势" 的背离信号。
 
 3. **写入结果**:
-   - 将分析填入 `output/.../step_result/step4c_result.md`。
+   - 将分析填入 `output/.../step_result/step4c_result.md` 的适当位置。
 
 ---
 
@@ -354,12 +354,12 @@ Agent 分析需回答 (Language: Chinese):
    *输出*: `output/.../step4d_data.json` (含推文/微博内容)
 
 2. **Agent分析 (Language: Chinese)**:
-   - 读取 `step4d_data.json`。
+   - 读取 `step4d_data.json` 或 `step4_result.md` 中的原文内容。
    - 对比 Twitter (海外叙事) 与 Weibo (国内情绪) 的异同。
    - 提取: 热门标签 (Tags)、一致性预期、反向指标 (如散户狂热)。
 
 3. **写入结果**:
-   - 将分析填入 `output/.../step_result/step4d_result.md`。
+   - **核心任务**: Agent 必须综合社媒数据，并在 `output/.../step_result/step4_result.md` (或 `step4d_result.md`，视最新脚本输出名称而定) 中， **彻底替换** `<!-- AGENT_ANALYSIS_START -->` 和 `<!-- AGENT_ANALYSIS_END -->` 之间的占位符内容。
 
 ---
 
