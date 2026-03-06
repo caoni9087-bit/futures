@@ -5,3 +5,8 @@ output/
 .DS_Store
 option_quotes/
 .env
+
+# Rust
+target/
+Cargo.lock
+result/

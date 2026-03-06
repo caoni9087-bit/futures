@@ -119,33 +119,25 @@ def main():
         # 3. Plan (Logic Based)
         lines.append(f"### 3. 明日计划")
         
-        # Logic for Plan Generation
-        if code == "AU":
-            # Hardcoded Logic for AU based on our known context (Bullish)
-            lines.append("#### A. 期货计划 (Trend)")
-            lines.append("- **方向**: **多 (Long)**")
-            lines.append("- **入场**: 回调至 **1105** 附近企稳介入。")
-            lines.append("- **止损**: **1095** (有效跌破 MA20)。")
-            lines.append("- **目标**: **1150** (前高) -> **1200**。")
-            lines.append("- **仓位**: 现有持仓继续持有，回调加仓 1 手。")
+        # Read the generated Step 5 Report for this code
+        step5_report_path = step_result_dir / f"step5_{code}_result.md"
+        if step5_report_path.exists():
+            lines.append(f"已生成【{code}】的 Agent 深度分析报告。")
+            lines.append("- **核心观点与操作建议**: 详见该品种终极报告 `step5_" + code + "_result.md` 的 [最终方向] 与 [交易计划] 章节。")
             
-        elif code == "SN":
-            # Hardcoded Logic for SN (Volatile/Tech Bearish/Option High IV)
-            lines.append("#### A. 期货计划 (Trend)")
-            lines.append("- **方向**: **观望 (Neutral)**")
-            lines.append("- **理由**: 上方均线压力重重，且是空头回补行情。")
-            lines.append("")
-            lines.append("#### B. 期权计划 (Volatility)")
-            lines.append("- **策略**: **卖出宽跨式 (Short Strangle)**")
-            lines.append("- **标的**: SN2603")
-            lines.append("- **腿1**: Sell Call @ 420,000")
-            lines.append("- **腿2**: Sell Put @ 340,000")
-            lines.append("- **止损**: 期权价格翻倍即止损。")
-            if pos and pos['profit_points'] < 0:
-                lines.append("- **持仓处理**: 🔴 现有的 Long Put (SN2603P360000) 建议 **立即止损**，避免时间价值继续损耗。")
-                
+            # extract direction if possible
+            try:
+                with open(step5_report_path, 'r', encoding='utf-8') as f:
+                    content = f.read()
+                    
+                import re
+                direction_match = re.search(r'## 3\. 最终方向\n\n\*\*(.*?)\*\*', content)
+                if direction_match:
+                    lines.append(f"- **Agent 判定方向**: **{direction_match.group(1)}**")
+            except:
+                pass
         else:
-            lines.append("- _请根据 Step 5 报告补充具体计划期间_")
+            lines.append("- _(未找到该品种的 Step 5 Agent 报告)_")
             
         lines.append("")
         lines.append("---")
