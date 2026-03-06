@@ -6,6 +6,7 @@ output/
 option_quotes/
 .env
 auto/data/
+data/
 
 # Rust
 target/
