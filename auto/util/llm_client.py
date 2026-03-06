@@ -3,33 +3,36 @@ import requests
 import json
 import logging
 from typing import Optional, List, Dict, Any
+from dotenv import load_dotenv
+
+# Load environment variables from .env file
+load_dotenv()
 
 class LLMClient:
     """
     A simple client for interacting with OpenAI-compatible LLM APIs.
-    Configuration is read from environment variables:
-    - OPENAI_API_KEY: Required for authentication (if the API requires it)
-    - OPENAI_BASE_URL: Defaults to "https://api.openai.com/v1"
-    - LLM_MODEL: Defaults to "gpt-4o"
+    Configuration is read from environment variables (.env).
     """
     
     def __init__(self):
         self.api_key = os.getenv("OPENAI_API_KEY")
         self.base_url = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
         self.model = os.getenv("LLM_MODEL", "gpt-4o")
-        self.timeout = int(os.getenv("LLM_TIMEOUT", "60"))
+        self.timeout = int(os.getenv("LLM_TIMEOUT", "300"))
         
         # Setup logging
         logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
         self.logger = logging.getLogger(__name__)
 
-    def one_chat(self, prompt: str, system_prompt: str = "You are a helpful assistant.") -> str:
+    def chat(self, messages: List[Dict[str, Any]], temperature: float = 0.7, max_tokens: Optional[int] = None) -> str:
         """
-        Send a single prompt to the LLM and get the response text.
+        Send a full conversation history (messages) to the LLM.
+        Supports multimodal content if structured correctly in 'messages'.
         
         Args:
-            prompt: The user prompt.
-            system_prompt: Optional system prompt (default: "You are a helpful assistant.")
+            messages: List of message dictionaries (role, content).
+            temperature: Sampling temperature.
+            max_tokens: Max tokens to generate.
             
         Returns:
             The content of the assistant's response.
@@ -46,12 +49,12 @@ class LLMClient:
             
         payload = {
             "model": self.model,
-            "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": prompt}
-            ],
-            "temperature": 0.7
+            "messages": messages,
+            "temperature": temperature
         }
+        
+        if max_tokens:
+            payload["max_tokens"] = max_tokens
         
         try:
             url = f"{self.base_url}/chat/completions"
@@ -74,10 +77,25 @@ class LLMClient:
             self.logger.error(error_msg)
             if hasattr(e, 'response') and e.response is not None:
                 self.logger.error(f"Response: {e.response.text}")
-            return f"Error calling LLM: {str(e)}"
+            # Raise exception so caller can handle it or exit
+            raise e
         except Exception as e:
             error_msg = f"Unexpected error during LLM call: {str(e)}"
             self.logger.error(error_msg)
+            raise e
+
+    def one_chat(self, prompt: str, system_prompt: str = "You are a helpful assistant.") -> str:
+        """
+        Send a single prompt to the LLM and get the response text.
+        Wrapper around chat() for simple text-only use cases.
+        """
+        messages = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": prompt}
+        ]
+        try:
+            return self.chat(messages)
+        except Exception as e:
             return f"Error: {str(e)}"
 
 # Example usage

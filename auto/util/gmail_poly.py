@@ -9,7 +9,7 @@ import sys
 import json
 import base64
 from datetime import datetime
-from util.gmail import get_valid_credentials, gmail_api_get, extract_text_from_payload
+from auto.util.gmail import get_valid_credentials, gmail_api_get, extract_text_from_payload
 
 def fetch_latest_email_body(query: str):
     """

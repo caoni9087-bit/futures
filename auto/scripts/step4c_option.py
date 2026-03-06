@@ -23,11 +23,11 @@ from typing import Dict, List, Optional
 
 # 添加项目根目录到路径
 SCRIPT_DIR = Path(__file__).parent
-PROJECT_ROOT = SCRIPT_DIR.parent
+PROJECT_ROOT = SCRIPT_DIR.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 # 导入util模块
-from util.options_api_config import OPTIONS_API_CONFIG, get_api_config
+from auto.util.options_api_config import OPTIONS_API_CONFIG, get_api_config
 
 TIMEOUT = 10
 

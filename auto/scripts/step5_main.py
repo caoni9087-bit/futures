@@ -18,7 +18,7 @@ from pathlib import Path
 def run_sub_step(script_name, args):
     """运行子步骤脚本"""
     cwd = os.getcwd()
-    script_path = os.path.join(cwd, "scripts", script_name)
+    script_path = os.path.join(cwd, "auto", "scripts", script_name)
     
     if not os.path.exists(script_path):
         print(f"⚠️ Script not found: {script_name}", file=sys.stderr)
@@ -105,8 +105,8 @@ def main():
         # 5f. Chain Analysis
         run("5f", "step5f_chain.py")
         
-        # 5e. Generate Report
-        run("5e", "step5e_generate.py")
+        # 5e. Generate Report (REMOVED: Old Agent Prompt Gen)
+        # run("5e", "step5e_generate.py")
 
     print("\n✅ Step 5 Batch Analysis Complete.", file=sys.stderr)
 

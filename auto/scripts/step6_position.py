@@ -17,10 +17,10 @@ from datetime import datetime
 
 # Add project root to path
 SCRIPT_DIR = Path(__file__).parent
-PROJECT_ROOT = SCRIPT_DIR.parent
+PROJECT_ROOT = SCRIPT_DIR.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from util.options_api_config import get_api_config
+from auto.util.options_api_config import get_api_config
 
 # Constants
 API_HOST = "http://127.0.0.1:8000"
@@ -84,7 +84,7 @@ def fetch_futures_price(code):
 # Improved Strategy:
 # We will use the `scripts/step5b_tech.py` logic to fetch OHLC data for the specific contract.
 # That script uses `util.tech_analysis`.
-from util.tech_analysis import get_ohlcv_data
+from auto.util.tech_analysis import get_ohlcv_data
 
 def get_current_price(code, asset_type):
     if asset_type == "futures":
