@@ -123,3 +123,4 @@ if __name__ == "__main__":
         print(f"Parsing Poly for {code} ({asset})...")
         html_insight = extract_poly_insights(code, asset, args.dir)
         generate_poly_markdown(code, html_insight, args.dir)
+
