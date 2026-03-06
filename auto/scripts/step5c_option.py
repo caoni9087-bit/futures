@@ -17,10 +17,10 @@ from datetime import datetime
 
 # Add project root to path
 SCRIPT_DIR = Path(__file__).parent
-PROJECT_ROOT = SCRIPT_DIR.parent
+PROJECT_ROOT = SCRIPT_DIR.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from util.options_api_config import get_api_config
+from auto.util.options_api_config import get_api_config
 
 # Mapping Futures Code to Option Product Name in API Config
 CODE_TO_NAME = {

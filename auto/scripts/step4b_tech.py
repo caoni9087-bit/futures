@@ -18,11 +18,11 @@ from datetime import datetime
 
 # 添加项目根目录到路径
 SCRIPT_DIR = Path(__file__).parent
-PROJECT_ROOT = SCRIPT_DIR.parent
+PROJECT_ROOT = SCRIPT_DIR.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 # 导入util模块
-from util.tech_analysis import (
+from auto.util.tech_analysis import (
     get_all_main_contracts,
     get_ohlcv_data,
     calculate_all_indicators,

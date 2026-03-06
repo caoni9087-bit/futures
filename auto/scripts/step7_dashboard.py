@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """
-Step 8: Analysis Dashboard Generation (Chinese)
+Step 7: Analysis Dashboard Generation (Chinese)
 Aggregates Step 5 Analysis Data, Wyckoff Charts, and Polymarket Reports into a single HTML dashboard.
 
 Input: 
 - output/.../step5/{CODE}/*.json (news, tech, option, chain)
 - output/.../step4e_{CODE}_wyckoff.png
 - output/.../step_result/step5d_{CODE}_poly_result.md
+- output/.../step_result/step6_{CODE}_llm_result.md
 - output/.../data/step1_polymarket.json (optional for raw data)
 
 Output: 
@@ -23,7 +24,7 @@ from datetime import datetime
 
 # Add project root to path
 SCRIPT_DIR = Path(__file__).parent
-PROJECT_ROOT = SCRIPT_DIR.parent
+PROJECT_ROOT = SCRIPT_DIR.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 def load_json(path):
@@ -50,17 +51,32 @@ def image_to_base64(path):
             return base64.b64encode(image_file.read()).decode('utf-8')
     return None
 
-def generate_dashboard(output_dir):
+def generate_dashboard(output_dir, target_code=None):
     step5_dir = output_dir / "step5"
     step_result_dir = output_dir / "step_result"
     
     # 1. Load Data
     analyzed_codes = []
-    if step5_dir.exists():
-        for d in step5_dir.iterdir():
-            if d.is_dir() and (d / "tech.json").exists():
-                analyzed_codes.append(d.name)
+    
+    if target_code:
+        # Single Code Mode
+        code = target_code.upper()
+        # More robust check: if directory exists or LLM report exists
+        if (step5_dir / code).exists() or (step_result_dir / f"step6_{code}_llm_result.md").exists():
+            analyzed_codes.append(code)
+    else:
+        # Batch Mode
+        if step5_dir.exists():
+            for d in step5_dir.iterdir():
+                if d.is_dir():
+                    # If we have any data (tech or news or options) or an LLM result
+                    if (d / "tech.json").exists() or (step_result_dir / f"step6_{d.name}_llm_result.md").exists():
+                        analyzed_codes.append(d.name)
                 
+    if not analyzed_codes:
+        print(f"⚠️ No analyzed data found in {step5_dir}")
+        return
+
     # 2. Build HTML
     html_content = f"""
     <!DOCTYPE html>
@@ -68,7 +84,7 @@ def generate_dashboard(output_dir):
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>期货深度分析仪表盘 - {datetime.now().strftime('%Y-%m-%d')}</title>
+        <title>{f'{target_code} 深度分析报告' if target_code else '期货深度分析仪表盘'} - {datetime.now().strftime('%Y-%m-%d')}</title>
         <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
         <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
         <style>
@@ -90,9 +106,9 @@ def generate_dashboard(output_dir):
     <div class="container-fluid py-4">
         <div class="row mb-4">
             <div class="col-12">
-                <h2 class="mb-3">📊 期货深度分析仪表盘 <span class="text-muted fs-5">{datetime.now().strftime('%Y-%m-%d')}</span></h2>
+                <h2 class="mb-3">📊 {f'{target_code} 深度分析报告' if target_code else '期货深度分析仪表盘'} <span class="text-muted fs-5">{datetime.now().strftime('%Y-%m-%d')}</span></h2>
                 <div class="alert alert-secondary border-0 bg-white shadow-sm">
-                    <strong>说明:</strong> 本页面展示 Step 5 深度分析数据 (包含技术面、期权情绪、预测市场及威科夫分析)。不包含具体交易持仓。
+                    <strong>说明:</strong> 本页面展示 Step 5 深度分析数据 (包含技术面、期权情绪、预测市场及威科夫分析)。
                 </div>
             </div>
         </div>
@@ -114,6 +130,26 @@ def generate_dashboard(output_dir):
         poly_md = load_text(poly_path)
         # Simple MD to HTML for Poly
         poly_html = poly_md.replace('\n', '<br>').replace('#', '').replace('**', '')
+
+        # Load LLM Deep Analysis Report
+        llm_path = step_result_dir / f"step6_{code}_llm_result.md"
+        llm_md = load_text(llm_path)
+        
+        # Better MD to HTML conversion for LLM report
+        llm_html = llm_md
+        # Headers
+        llm_html = re.sub(r'^#\s+(.+)$', r'<h3 class="mt-3 mb-3 border-bottom pb-2">\1</h3>', llm_html, flags=re.MULTILINE)
+        llm_html = re.sub(r'^##\s+(.+)$', r'<h4 class="mt-3 mb-2 text-primary">\1</h4>', llm_html, flags=re.MULTILINE)
+        llm_html = re.sub(r'^###\s+(.+)$', r'<h5 class="mt-2 mb-2">\1</h5>', llm_html, flags=re.MULTILINE)
+        # Bold
+        llm_html = re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', llm_html)
+        # Lists
+        llm_html = re.sub(r'^\s*-\s+(.+)$', r'<li>\1</li>', llm_html, flags=re.MULTILINE)
+        llm_html = re.sub(r'(<li>.*</li>)', r'<ul>\1</ul>', llm_html, flags=re.DOTALL) # Simplistic but helps separate
+        # Line breaks
+        llm_html = llm_html.replace('\n', '<br>')
+        # Clean up double breaks
+        llm_html = llm_html.replace('<br><br>', '<br>')
         
         # Tech Data
         name = tech.get('name', code)
@@ -134,16 +170,11 @@ def generate_dashboard(output_dir):
         chain_sectors = ", ".join([s.get('name', '') for s in chain.get('sectors', []) if isinstance(s, dict)])
         
         # News Data (Take top 5 titles)
-        # News Data (Take top 5 titles)
         news_list = news_data.get('news', [])[:5]
         news_html = ""
         for n in news_list:
             title = n.get('title', '无标题')
-            content = n.get('content', '')
-            content_display = content.strip()
-            if len(content_display) > 120:
-                content_display = content_display[:120] + "..."
-            news_html += f'<div class="news-item"><span class="news-title" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{title}</span><div class="text-muted" style="font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{content_display}</div></div>'
+            news_html += f'<div class="news-item"><span class="news-title">{title}</span></div>'
             
         if not news_html:
             news_html = '<div class="text-muted small">暂无相关新闻</div>'
@@ -166,7 +197,8 @@ def generate_dashboard(output_dir):
                         </div>
                     </div>
                     <div class="card-body">
-                        <div class="row g-4">
+                        <!-- Row 1: Core Metrics -->
+                        <div class="row g-4 mb-4">
                             <!-- 1. Technicals (技术面) -->
                             <div class="col-md-4 border-end">
                                 <div class="section-title">技术面 (Technicals)</div>
@@ -214,36 +246,44 @@ def generate_dashboard(output_dir):
                                 </div>
                                 <div id="gauge-{code}" style="height: 120px;"></div>
                             </div>
-                            
-                            <!-- 3. News (新闻) -->
-                            <div class="col-md-4">
-                                <div class="section-title">产业链与新闻 (News)</div>
 
-                                <div class="mt-2">
-                                    <div class="metric-label mb-1">产业链共振: {chain_resonance}</div>
+                            <!-- 3. News & Chain (新闻与产业链) -->
+                            <div class="col-md-4">
+                                <div class="section-title">核心利多/利空新闻 (News)</div>
+                                <div class="mb-3">
+                                    <div class="metric-label">产业链共振: {chain_resonance}</div>
                                 </div>
-                                <div class="news-list mt-2 mb-3">
+                                <div class="news-list">
                                     {news_html}
                                 </div>
                             </div>
                         </div>
 
-                        <!-- Full Row Polymarket -->
-                        <div class="row mt-4 pt-3 border-top">
-                            <div class="col-12">
-                                <div class="section-title">Polymarket 预测数据 (Prediction Markets)</div>
-                                <div class="poly-report">
+                        <!-- Row 2: Advanced Analysis -->
+                        <div class="row g-4 mb-4">
+                            <!-- 4. Wyckoff (威科夫) - Larger View -->
+                            <div class="col-md-8 border-end">
+                                <div class="section-title">威科夫形态 (Wyckoff Analysis)</div>
+                                <div class="text-center">
+                                    {f'<img src="data:image/png;base64,{wyckoff_b64}" class="wyckoff-img" style="max-height: 500px; width: auto; max-width: 100%;">' if wyckoff_b64 else '<div class="text-muted py-5">暂无图表</div>'}
+                                </div>
+                            </div>
+                            
+                            <!-- 5. Polymarket (预测市场) -->
+                            <div class="col-md-4">
+                                <div class="section-title">Polymarket 预测数据</div>
+                                <div class="poly-report" style="max-height: 500px;">
                                     {poly_html if poly_html else '暂无相关预测数据'}
                                 </div>
                             </div>
                         </div>
-                        
-                        <!-- Full Row Wyckoff -->
-                        <div class="row mt-4 pt-3 border-top">
+
+                        <!-- Row 3: LLM Deep Analysis -->
+                        <div class="row g-4">
                             <div class="col-12">
-                                <div class="section-title">威科夫形态分析 (Wyckoff Analysis)</div>
-                                <div class="text-center">
-                                    {f'<img src="data:image/png;base64,{wyckoff_b64}" class="wyckoff-img" style="max-height: 500px; width: auto; max-width: 100%;">' if wyckoff_b64 else '<div class="text-muted small p-4 border rounded bg-light">暂无图表数据</div>'}
+                                <div class="section-title">🤖 LLM 深度分析报告 (AI Deep Analysis)</div>
+                                <div class="p-3 bg-light rounded border" style="font-family: 'Segoe UI', sans-serif; line-height: 1.6;">
+                                    {llm_html if llm_html else '<div class="text-muted text-center py-4">暂无深度分析报告</div>'}
                                 </div>
                             </div>
                         </div>
@@ -308,15 +348,20 @@ def generate_dashboard(output_dir):
     </html>
     """
     
-    out_path = output_dir / "dashboard.html"
+    if target_code:
+        out_path = step_result_dir / f"{target_code}_detailed_report.html"
+    else:
+        out_path = output_dir / "dashboard.html"
+        
     with open(out_path, "w", encoding="utf-8") as f:
         f.write(html_content)
         
-    print(f"✅ Analysis Dashboard (Chinese) generated: {out_path}")
+    print(f"✅ Analysis Dashboard ({'Single' if target_code else 'Full'}) generated: {out_path}")
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--dir", default="output/20260212_review")
+    parser.add_argument("--code", help="Generate report for specific code only")
     args = parser.parse_args()
     
-    generate_dashboard(PROJECT_ROOT / args.dir)
+    generate_dashboard(PROJECT_ROOT / args.dir, args.code)

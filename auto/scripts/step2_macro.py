@@ -6,8 +6,16 @@ Step 2: 宏观环境扫描 (Macro Environment Scan)
 
 import requests
 import json
+import sys
 from datetime import datetime
 from pathlib import Path
+
+# Add project root to sys.path
+file_path = Path(__file__).resolve()
+project_root = file_path.parent.parent.parent
+sys.path.append(str(project_root))
+
+from auto.util.llm_client import LLMClient
 
 # 本地API配置
 API_HOST = "http://127.0.0.1:8000"
@@ -257,6 +265,29 @@ def generate_llm_prompt(data):
     
     return prompt
 
+
+def call_llm_analysis_step2(data):
+    """调用LLM进行市场总览分析"""
+    prompt = generate_llm_prompt(data)
+    if not prompt:
+        return None
+
+    messages = [
+        {"role": "system", "content": "你是一位资深期货市场分析师，输出语言为中文，格式为 Markdown。"},
+        {"role": "user", "content": prompt}
+    ]
+
+    try:
+        print("🤖 Step 2: 调用 LLM 进行市场总览分析...", file=sys.stderr)
+        client = LLMClient()
+        result = client.chat(messages=messages, max_tokens=8000)
+        if result:
+            print("✅ Step 2: LLM 分析完成", file=sys.stderr)
+            return result
+    except Exception as e:
+        print(f"⚠️ Step 2 LLM 分析失败: {e}", file=sys.stderr)
+    return None
+
 def generate_result_markdown(data, output_dir):
     """生成结果markdown文件"""
     output_dir = Path(output_dir)
@@ -342,34 +373,24 @@ def generate_result_markdown(data, output_dir):
         "",
         "---",
         "",
-        "## 🎯 综合分析 (待LLM填写)",
-        "",
-        "### 1. 市场整体情绪判断",
-        "",
-        "_请根据数据填写_",
-        "",
-        "### 2. 板块强弱排序",
-        "",
-        "_请根据数据填写_",
-        "",
-        "### 3. 重点关注品种",
-        "",
-        "| 品种 | 代码 | 关注理由 | 操作建议 |",
-        "|------|------|----------|----------|",
-        "| | | | |",
-        "",
-        "### 4. 风险提示",
-        "",
-        "1. ",
-        "2. ",
-        "",
-        "### 5. 明日操作建议",
-        "",
-        "1. ",
-        "2. ",
-        "3. ",
-        "",
     ]
+    
+    # 调用LLM分析
+    llm_analysis = call_llm_analysis_step2(data)
+    if llm_analysis:
+        lines.extend([
+            "## 🎯 综合分析",
+            "",
+            llm_analysis,
+            "",
+        ])
+    else:
+        lines.extend([
+            "## 🎯 综合分析 (LLM分析失败)",
+            "",
+            "_LLM分析未能完成，请检查API配置_",
+            "",
+        ])
     
     # 确保step_result目录存在
     result_dir = output_dir / "step_result"
@@ -380,19 +401,6 @@ def generate_result_markdown(data, output_dir):
     with open(result_path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
     
-    # 保存LLM提示词文件
-    prompt = generate_llm_prompt(data)
-    prompt_path = output_dir / "step2_market.temp.md"
-    prompt_content = f"""# Step 2 市场分析提示词
-
-{prompt}
-
----
-*此文件由 step2_macro.py 自动生成，请将上述内容发送给LLM进行分析。*
-"""
-    with open(prompt_path, "w", encoding="utf-8") as f:
-        f.write(prompt_content)
-    
     # 保存原始JSON数据
     json_path = output_dir / "step2_data.json"
     with open(json_path, "w", encoding="utf-8") as f:
@@ -400,7 +408,6 @@ def generate_result_markdown(data, output_dir):
     
     return {
         "result_file": str(result_path),
-        "prompt_file": str(prompt_path),
         "json_file": str(json_path)
     }
 
@@ -419,7 +426,6 @@ if __name__ == "__main__":
         files = generate_result_markdown(data, args.output)
         print(f"✅ 生成市场分析文件")
         print(f"📄 结果文件: {files['result_file']}")
-        print(f"📝 提示词文件: {files['prompt_file']}")
         print(f"📊 数据文件: {files['json_file']}")
     else:
         print(json.dumps(data, ensure_ascii=False, indent=2))
