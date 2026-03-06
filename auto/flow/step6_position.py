@@ -82,7 +82,7 @@ def fetch_futures_price(code):
     return None
 
 # Improved Strategy:
-# We will use the `scripts/step5b_tech.py` logic to fetch OHLC data for the specific contract.
+# We will use the `flow/step5b_tech.py` logic to fetch OHLC data for the specific contract.
 # That script uses `util.tech_analysis`.
 from auto.util.tech_analysis import get_ohlcv_data
 
@@ -114,7 +114,7 @@ def get_current_price(code, asset_type):
         
         # 2. Get API Config
         # Need Chinese name for config
-        from scripts.step5c_option import CODE_TO_NAME, fetch_option_chain
+        from auto.flow.step5c_option import CODE_TO_NAME, fetch_option_chain
         name = CODE_TO_NAME.get(symbol)
         config = get_api_config(name)
         
@@ -237,4 +237,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

@@ -4,7 +4,7 @@ Step 6: LLM Deep Analysis
 Aggregates all JSON data and Wyckoff image to generate a comprehensive trading report using OpenAI GPT-4o.
 
 Usage:
-    python scripts/step6_llm_analyst.py --code BU --dir output/2026xxxx_review
+    python flow/step6_llm_analyst.py --code BU --dir output/2026xxxx_review
 """
 
 import sys

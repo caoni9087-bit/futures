@@ -600,7 +600,12 @@ fn generate_combined_html(
         .tab-pane { display: none; }
         .tab-pane.active { display: block; }
         .product-section { background: #f8f9fa; border-radius: 12px; margin-bottom: 20px; border: 1px solid #e9ecef; }
-        .product-header { background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%); color: white; padding: 15px 20px; cursor: pointer; display: flex; justify-content: space-between; border-radius: 12px 12px 0 0; }
+        .product-header { background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%); color: white; padding: 15px 20px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; border-radius: 12px 12px 0 0; user-select: none; }
+        .product-header:hover { opacity: 0.9; }
+        .product-header .toggle { transition: transform 0.3s; }
+        .product-header.collapsed .toggle { transform: rotate(-90deg); }
+        .product-content { max-height: 0; overflow: hidden; }
+        .product-content.expanded { max-height: none; }
         .formula-section { margin-bottom: 20px; border: 1px solid #e9ecef; border-radius: 8px; }
         .formula-header { padding: 12px 16px; cursor: pointer; font-weight: bold; }
         .formula-costwidth { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; }
@@ -663,6 +668,17 @@ fn generate_combined_html(
                 header.classList.remove('collapsed');
             }
         }
+        function toggleProduct(id) {
+            const content = document.getElementById('product-content-' + id);
+            const header = document.getElementById('product-header-' + id);
+            if (content.classList.contains('expanded')) {
+                content.classList.remove('expanded');
+                header.classList.add('collapsed');
+            } else {
+                content.classList.add('expanded');
+                header.classList.remove('collapsed');
+            }
+        }
     </script>
 </head>
 <body>
@@ -698,14 +714,20 @@ fn generate_combined_html(
 "#);
 
     for (idx, result) in results.iter().enumerate() {
+        let collapsed_class = if idx == 0 { "" } else { " collapsed" };
+        let expanded_class = if idx == 0 { " expanded" } else { "" };
+        let super_count = result.combos.iter().filter(|c| c.is_super_level1).count();
+
         html.push_str(&format!(
             r#"                <div class="product-section">
-                    <div class="product-header">
-                        <span>📈 {} ({})</span>
-                        <span>{} 组合</span>
+                    <div id="product-header-{}" class="product-header{}" onclick="toggleProduct('{}')">
+                        <span>📈 {} ({}) - {} 组合, {} 个AAA级</span>
+                        <span class="toggle">▼</span>
                     </div>
+                    <div id="product-content-{}" class="product-content{}">
 "#,
-            result.product, result.exchange, result.combos.len()
+            idx, collapsed_class, idx, result.product, result.exchange, result.combos.len(), super_count,
+            idx, expanded_class
         ));
 
         if result.combos.is_empty() {
@@ -865,7 +887,7 @@ fn generate_combined_html(
             }
         }
 
-        html.push_str("            </div>\n");
+        html.push_str("            </div>\n            </div>\n");
     }
 
     html.push_str("        </div>\n"); // End tab-product

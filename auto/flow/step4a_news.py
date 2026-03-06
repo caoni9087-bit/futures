@@ -141,7 +141,29 @@ def format_news_for_llm(news_items: list) -> str:
 
 def call_llm_analysis_step4a(data):
     """调用LLM进行新闻分析"""
-    print("🤖 Step 4a: Agent 将自行完成分析，跳过 LLM API 调用...", file=sys.stderr)
+    news_items = data.get("news", [])
+    if not news_items:
+        return None
+
+    prompt = NEWS_ANALYSIS_PROMPT.format(
+        date=datetime.now().strftime('%Y-%m-%d'),
+        news_list=format_news_for_llm(news_items)
+    )
+
+    messages = [
+        {"role": "system", "content": "你是一位专业的期货市场分析师，输出语言为中文，格式为 Markdown。"},
+        {"role": "user", "content": prompt}
+    ]
+
+    try:
+        print("🤖 Step 4a: 调用 LLM 进行新闻分析...", file=sys.stderr)
+        client = LLMClient()
+        result = client.chat(messages=messages, max_tokens=8000)
+        if result:
+            print("✅ Step 4a: LLM 分析完成", file=sys.stderr)
+            return result
+    except Exception as e:
+        print(f"⚠️ Step 4a LLM 分析失败: {e}", file=sys.stderr)
     return None
 
 

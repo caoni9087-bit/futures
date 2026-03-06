@@ -489,7 +489,27 @@ fn generate_html_report(condors: &[IronCondor], cli: &Cli) -> String {
         .audit-tag .tooltip { visibility: hidden; width: 280px; background-color: #333; color: #fff; text-align: left; border-radius: 6px; padding: 10px; position: absolute; z-index: 1; bottom: 125%; left: 50%; margin-left: -140px; opacity: 0; transition: opacity 0.3s; font-size: 12px; font-weight: normal; line-height: 1.4; }
         .audit-tag .tooltip::after { content: ""; position: absolute; top: 100%; left: 50%; margin-left: -5px; border-width: 5px; border-style: solid; border-color: #333 transparent transparent transparent; }
         .audit-tag:hover .tooltip { visibility: visible; opacity: 1; }
+        .product-section { margin-bottom: 20px; }
+        .product-header { background: linear-gradient(135deg, #9b59b6 0%, #8e44ad 100%); color: white; padding: 12px 18px; border-radius: 8px; margin-bottom: 10px; font-weight: bold; font-size: 15px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; user-select: none; }
+        .product-header:hover { opacity: 0.9; }
+        .product-header .toggle { transition: transform 0.3s; }
+        .product-header.collapsed .toggle { transform: rotate(-90deg); }
+        .product-content { max-height: 0; overflow: hidden; transition: max-height 0.3s ease-out; }
+        .product-content.expanded { max-height: none; }
     </style>
+    <script>
+        function toggleProduct(id) {
+            const content = document.getElementById('product-content-' + id);
+            const header = document.getElementById('product-header-' + id);
+            if (content.classList.contains('expanded')) {
+                content.classList.remove('expanded');
+                header.classList.add('collapsed');
+            } else {
+                content.classList.add('expanded');
+                header.classList.remove('collapsed');
+            }
+        }
+    </script>
 </head>
 <body>
     <h1>🦅 铁鹰式价差扫描报告</h1>
@@ -524,8 +544,33 @@ fn generate_html_report(condors: &[IronCondor], cli: &Cli) -> String {
     cli.min_credit_ratio * 100.0, cli.max_short_delta * 100.0, cli.min_symmetry * 100.0,
     cli.target_delta, cli.wing_width));
 
-    // Condors
+    // Group condors by product
+    let mut product_order: Vec<String> = Vec::new();
+    let mut by_product: HashMap<String, Vec<&IronCondor>> = HashMap::new();
     for condor in condors {
+        if !by_product.contains_key(&condor.product) {
+            product_order.push(condor.product.clone());
+        }
+        by_product.entry(condor.product.clone()).or_default().push(condor);
+    }
+
+    for (idx, prod) in product_order.iter().enumerate() {
+        let prod_condors = &by_product[prod];
+        let prod_super = prod_condors.iter().filter(|c| c.is_super_level1).count();
+
+        let collapsed_class = if idx == 0 { "" } else { " collapsed" };
+        let expanded_class = if idx == 0 { " expanded" } else { "" };
+
+        html.push_str(&format!(r#"
+    <div class="product-section">
+        <div id="product-header-{}" class="product-header{}" onclick="toggleProduct('{}')">
+            <span>🦅 {} ({} 个组合, {} 个Super Level 1)</span>
+            <span class="toggle">▼</span>
+        </div>
+        <div id="product-content-{}" class="product-content{}">
+"#, idx, collapsed_class, idx, prod, prod_condors.len(), prod_super, idx, expanded_class));
+
+    for condor in prod_condors {
         // Determine class and badge based on Super Level 1 first, then quality level
         let (class, badge): (&str, String) = if condor.is_super_level1 {
             ("condor super", r#"<span class="super-badge">🏆 Super Level 1 (不对称铁鹰)</span>"#.to_string())
@@ -694,6 +739,9 @@ fn generate_html_report(condors: &[IronCondor], cli: &Cli) -> String {
         html.push_str(&format!(r#"
     </div>
 "#));
+    }
+
+        html.push_str("        </div>\n    </div>\n");
     }
 
     html.push_str("</body></html>");

@@ -1,4 +1,5 @@
 pub mod api_config;
+pub mod calendar;
 pub mod fetcher;
 pub mod formula;
 pub mod iron_condor;
@@ -8,6 +9,7 @@ pub mod scanner;
 pub mod types;
 
 pub use api_config::*;
+pub use calendar::*;
 pub use fetcher::*;
 pub use formula::*;
 pub use iron_condor::*;

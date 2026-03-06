@@ -140,8 +140,64 @@ def _llm_clean_news(raw_items, code):
     Use LLM to generate clean titles and summaries from raw scraped news.
     Filters out ads and promotional content.
     """
-    print("🤖 Step 5a: Agent 将自行处理新闻，跳过 LLM API 调用...", file=sys.stderr)
-    return raw_items
+    try:
+        # Add project root to path for imports
+        project_root = Path(__file__).parent.parent.parent
+        sys.path.insert(0, str(project_root))
+        from util.llm_client import LLMClient
+        
+        llm = LLMClient()
+    except Exception as e:
+        print(f"⚠️ LLM client not available, using raw data: {e}", file=sys.stderr)
+        return raw_items
+
+    # Build input for LLM — include index so we can match back
+    articles = []
+    for i, item in enumerate(raw_items):
+        articles.append(f"--- Article {i+1} ---\nRaw Title: {item['title']}\nContent: {item['content'][:600]}")
+
+    prompt = f"""以下是关于期货品种 {code} 的多篇新闻原始数据。原始标题可能是广告或无关文字（如"炒股第一步，先开个股票账户"），请根据实际内容重新生成。
+
+要求：
+1. 为每篇文章生成一个准确、简洁的标题（基于文章实际内容）
+2. 为每篇文章生成1-2句话的摘要
+3. 过滤掉纯广告或与期货市场完全无关的文章
+4. 返回 JSON 数组格式
+
+返回格式（严格JSON，不要markdown代码块）:
+[{{"title": "新标题", "content": "摘要内容"}}]
+
+原始文章:
+{chr(10).join(articles)}"""
+
+    try:
+        print(f"🤖 Using LLM to clean {len(raw_items)} news items...", file=sys.stderr)
+        response = llm.one_chat(prompt, system_prompt="你是一个金融新闻编辑。只输出JSON数组，不要任何其他文字。")
+        
+        # Parse JSON from response
+        # Strip markdown code block if present
+        cleaned = response.strip()
+        if cleaned.startswith("```"):
+            cleaned = cleaned.split("\n", 1)[1]  # Remove first line
+            if cleaned.endswith("```"):
+                cleaned = cleaned[:-3]
+            cleaned = cleaned.strip()
+
+        result = json.loads(cleaned)
+        
+        if isinstance(result, list) and len(result) > 0:
+            print(f"✅ LLM cleaned news: {len(raw_items)} -> {len(result)} items", file=sys.stderr)
+            return result
+        else:
+            print(f"⚠️ LLM returned unexpected format, using raw data", file=sys.stderr)
+            return raw_items
+            
+    except json.JSONDecodeError as e:
+        print(f"⚠️ LLM response not valid JSON, using raw data: {e}", file=sys.stderr)
+        return raw_items
+    except Exception as e:
+        print(f"⚠️ LLM cleaning failed, using raw data: {e}", file=sys.stderr)
+        return raw_items
 
 
 if __name__ == "__main__":

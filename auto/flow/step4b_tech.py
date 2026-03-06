@@ -127,7 +127,7 @@ def generate_markdown_report(results: list, output_dir: Path) -> Path:
         "---",
         "",
         f"*生成时间: {datetime.now().isoformat()}*",
-        "*工具脚本: scripts/step4b_tech.py -> util/tech_analysis.py*"
+        "*工具脚本: flow/step4b_tech.py -> util/tech_analysis.py*"
     ])
     
     # 确保step_result目录存在

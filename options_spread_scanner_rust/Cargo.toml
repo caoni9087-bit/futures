@@ -23,3 +23,7 @@ path = "src/bin/scanner.rs"
 [[bin]]
 name = "combined-scanner"
 path = "src/bin/combined_scanner.rs"
+
+[[bin]]
+name = "calendar-scanner"
+path = "src/bin/calendar_scanner.rs"

@@ -742,7 +742,7 @@ def generate_summary_md(result: Dict, output_dir: Path) -> Path:
         "---",
         "",
         f"*生成时间: {datetime.now().isoformat()}*",
-        "*工具脚本: scripts/step4e_wyckoff.py*"
+        "*工具脚本: flow/step4e_wyckoff.py*"
     ])
     
     # 保存到step_result目录

@@ -523,8 +523,40 @@ def save_agent_prompt(data, output_dir):
     return str(filepath)
 
 def call_llm_analysis_step0(data):
-    """调用LLM进行全球宏观综合分析 (Skips LLM call as per AGENTS.md)"""
-    print("🤖 Step 0: Agent 将自行完成分析，跳过 LLM API 调用...", file=sys.stderr)
+    """调用LLM进行全球宏观综合分析"""
+    # 准备数据摘要
+    macro_lines = []
+    sort_order = ["DXY", "US10Y", "VIX", "GOLD", "SILVER", "WTI", "COPPER", "A50_ETF", "SPX", "USDCNY"]
+    for key in sort_order:
+        item = data.get("data", {}).get(key)
+        if not item or "error" in item:
+            continue
+        name = item.get("name", key)
+        price = item.get("latest", {}).get("close", 0)
+        daily = item.get("change_pct", 0)
+        trend20 = item.get("change_20d_pct", 0)
+        macro_lines.append(f"- {name} ({key}): {price} (日 {daily:+.2f}%, 20日 {trend20:+.2f}%)")
+    macro_data_str = "\n".join(macro_lines)
+
+    prompt = GLOBAL_MACRO_PROMPT.format(
+        date=data.get("target_date"),
+        macro_data=macro_data_str,
+    )
+
+    messages = [
+        {"role": "system", "content": "你是一位以 Wyckoff 理论为核心的全球宏观对冲基金经理，输出语言为中文，格式为 Markdown。"},
+        {"role": "user", "content": prompt}
+    ]
+
+    try:
+        print("🤖 Step 0: 调用 LLM 进行全球宏观分析...", file=sys.stderr)
+        client = LLMClient()
+        result = client.chat(messages=messages, max_tokens=8000)
+        if result:
+            print("✅ Step 0: LLM 分析完成", file=sys.stderr)
+            return result
+    except Exception as e:
+        print(f"⚠️ Step 0 LLM 分析失败: {e}", file=sys.stderr)
     return None
 
 

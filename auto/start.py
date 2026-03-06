@@ -45,7 +45,7 @@ def main():
         print(f"⚠️ Warning: No virtual environment detected.")
 
     # Construct command
-    script_path = PROJECT_ROOT / "scripts" / "run_single.py"
+    script_path = PROJECT_ROOT / "flow" / "run_single.py"
     if not script_path.exists():
         print(f"❌ Error: {script_path} not found.")
         return

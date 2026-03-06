@@ -11,8 +11,13 @@ from pathlib import Path
 from datetime import datetime
 from dotenv import load_dotenv
 
-# Load .env from project root
-load_dotenv(Path(__file__).parent.parent / '.env')
+# Load .env from repository root first, then fallback to local defaults.
+_HERE = Path(__file__).resolve()
+_ROOT_ENV = _HERE.parents[2] / ".env"  # /repo/.env
+_AUTO_ENV = _HERE.parents[1] / ".env"  # /repo/auto/.env (fallback)
+load_dotenv(_ROOT_ENV)
+if _AUTO_ENV.exists():
+    load_dotenv(_AUTO_ENV, override=False)
 
 
 def get_scp_config():

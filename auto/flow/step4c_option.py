@@ -373,7 +373,7 @@ def generate_markdown_report(data: Dict, output_dir: Path) -> Path:
         "",
         f"*生成时间: {datetime.now().isoformat()}*",
         "*数据来源: 东方财富期权API*",
-        "*工具脚本: scripts/step4c_option.py -> util/optionchain.py*"
+        "*工具脚本: flow/step4c_option.py -> util/optionchain.py*"
     ])
     
     # 确保step_result目录存在

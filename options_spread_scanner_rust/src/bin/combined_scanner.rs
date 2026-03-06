@@ -1,6 +1,7 @@
-//! Combined Scanner - Vertical Spreads + Iron Condors
+//! Combined Scanner - Vertical Spreads + Iron Condors + Calendar Spreads
 //!
-//! Scans both directional (vertical spreads) and range-bound (iron condors) strategies,
+//! Scans directional (vertical spreads), range-bound (iron condors), and
+//! theta/IV term structure (calendar spreads) strategies,
 //! outputting only Super Level 1 (AAA级) combos from each system.
 
 use std::fs;
@@ -10,8 +11,8 @@ use clap::Parser;
 use dotenv;
 
 use options_spread_scanner::{
-    api_config, fetcher, iron_condor, scanner, FormulaType, IronCondorConfig, MarketScene,
-    RiskReward, ScanConfig, SpreadCombo,
+    api_config, calendar, fetcher, iron_condor, scanner, CalendarConfig, CalendarType,
+    FormulaType, IronCondorConfig, MarketScene, RiskReward, ScanConfig, SpreadCombo,
 };
 
 const RESULT_DIR: &str = "result";
@@ -54,6 +55,14 @@ struct Cli {
     /// Minimum max profit in yuan (default: 2000, set to 0 with --maximum)
     #[arg(long, default_value = "2000")]
     min_profit: f64,
+
+    /// Calendar spread type (common, seasonal, event)
+    #[arg(long, default_value = "common")]
+    calendar_type: String,
+
+    /// Calendar month gap override (0 = use calendar-type default)
+    #[arg(long, default_value = "0")]
+    month_gap: u32,
 }
 
 fn parse_scene(s: &str) -> MarketScene {
@@ -69,12 +78,25 @@ fn parse_scene(s: &str) -> MarketScene {
     }
 }
 
+fn parse_calendar_type(s: &str) -> CalendarType {
+    match s.to_lowercase().replace("_", "").as_str() {
+        "common" | "指数收租" | "基准" => CalendarType::Common,
+        "seasonal" | "天然气" | "季节性" => CalendarType::Seasonal,
+        "event" | "财报" | "财报狙击" | "事件" => CalendarType::Event,
+        _ => {
+            eprintln!("⚠️ Unknown calendar type '{}', using common", s);
+            CalendarType::Common
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 struct ScanResults {
     product: String,
     exchange: String,
     spread_combos: Vec<SpreadCombo>,   // Only Super Level 1
     iron_condors: Vec<iron_condor::IronCondor>,  // Only Super Level 1
+    calendar_spreads: Vec<calendar::CalendarSpread>,  // Only Super Level 1
 }
 
 /// Scan a single product for both vertical spreads and iron condors
@@ -219,12 +241,52 @@ fn scan_product(product: &str, cli: &Cli) -> Option<ScanResults> {
         .filter(|c| c.is_super_level1)
         .collect();
 
+    // === Calendar Spreads ===
+    // IMPORTANT: Use `filtered` (all months) not `options` (month-limited)
+    // Calendar spreads need cross-month pairing
+    let cal_type = parse_calendar_type(&cli.calendar_type);
+    let (_, _, _, _, type_min_gap, _) = cal_type.thresholds();
+    let effective_gap = if cli.month_gap > 0 { cli.month_gap } else { type_min_gap };
+
+    let calendar_config = CalendarConfig {
+        min_month_gap: effective_gap,
+        max_atm_distance: if cli.maximum { 0.25 } else { 0.15 },
+        min_vol: if cli.maximum { 0.0 } else { min_vol },
+        min_delta: if cli.maximum { 0.0 } else { min_delta },
+        max_level: 4,
+        top_n: 999,
+        ..CalendarConfig::default()
+    };
+
+    let mut all_calendar_spreads = calendar::find_calendar_spreads(&filtered, &calendar_config, api_cfg.multiplier, product, cal_type);
+
+    // Apply asymmetric volume liquidity filter (same logic as vertical spreads)
+    if min_vol > 0.0 {
+        let before = all_calendar_spreads.len();
+        let threshold_low = min_vol;
+        let threshold_high = min_vol * 10.0;
+        all_calendar_spreads.retain(|c| {
+            let min_leg_vol = c.sell_vol.min(c.buy_vol);
+            let max_leg_vol = c.sell_vol.max(c.buy_vol);
+            min_leg_vol >= threshold_low && max_leg_vol >= threshold_high
+        });
+        if all_calendar_spreads.len() < before {
+            eprintln!("   {} 日历价差因流动性不足被过滤", before - all_calendar_spreads.len());
+        }
+    }
+
+    // Filter for Super Level 1 only
+    let super_calendar_spreads: Vec<calendar::CalendarSpread> = all_calendar_spreads
+        .into_iter()
+        .filter(|c| c.is_super_level1)
+        .collect();
+
     // Report results
-    let total_super = super_spreads.len() + super_iron_condors.len();
+    let total_super = super_spreads.len() + super_iron_condors.len() + super_calendar_spreads.len();
     if total_super > 0 {
         eprintln!(
-            "✅ {} 找到 {} 个AAA级组合 (垂直价差: {}, 铁鹰式: {})",
-            product, total_super, super_spreads.len(), super_iron_condors.len()
+            "✅ {} 找到 {} 个AAA级组合 (垂直价差: {}, 铁鹰式: {}, 日历价差: {})",
+            product, total_super, super_spreads.len(), super_iron_condors.len(), super_calendar_spreads.len()
         );
     } else {
         eprintln!("   {} 无AAA级组合", product);
@@ -237,6 +299,7 @@ fn scan_product(product: &str, cli: &Cli) -> Option<ScanResults> {
             exchange: api_cfg.exchange,
             spread_combos: super_spreads,
             iron_condors: super_iron_condors,
+            calendar_spreads: super_calendar_spreads,
         });
     }
 
@@ -245,6 +308,7 @@ fn scan_product(product: &str, cli: &Cli) -> Option<ScanResults> {
         exchange: api_cfg.exchange,
         spread_combos: super_spreads,
         iron_condors: super_iron_condors,
+        calendar_spreads: super_calendar_spreads,
     })
 }
 
@@ -263,7 +327,8 @@ fn generate_combined_html(
     let total_products = results.len();
     let total_spreads: usize = results.iter().map(|r| r.spread_combos.len()).sum();
     let total_iron_condors: usize = results.iter().map(|r| r.iron_condors.len()).sum();
-    let total_super = total_spreads + total_iron_condors;
+    let total_calendars: usize = results.iter().map(|r| r.calendar_spreads.len()).sum();
+    let total_super = total_spreads + total_iron_condors + total_calendars;
 
     let mut html = String::from(r#"<!DOCTYPE html>
 <html lang="zh-CN">
@@ -326,6 +391,9 @@ fn generate_combined_html(
             box-shadow: 0 2px 4px rgba(0,0,0,0.05);
         }
         .combo-card:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+        .combo-card.iron-card {
+            border-left-color: #9b59b6;
+        }
 
         .combo-title { font-weight: bold; color: #2c3e50; }
         .super-badge {
@@ -391,13 +459,32 @@ fn generate_combined_html(
             color: #666;
         }
 
+        .product-section {
+            margin-bottom: 20px;
+        }
         .product-header {
             background: #e2e8f0;
-            padding: 10px 15px;
+            padding: 12px 18px;
             border-radius: 8px;
-            margin-bottom: 15px;
+            margin-bottom: 10px;
             font-weight: bold;
             color: #475569;
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            user-select: none;
+        }
+        .product-header:hover { opacity: 0.85; }
+        .product-header .toggle { transition: transform 0.3s; }
+        .product-header.collapsed .toggle { transform: rotate(-90deg); }
+        .product-content {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.3s ease-out;
+        }
+        .product-content.expanded {
+            max-height: none;
         }
 
         .no-results {
@@ -405,39 +492,6 @@ fn generate_combined_html(
             padding: 40px;
             color: #6b7280;
             font-style: italic;
-        }
-
-        /* Card layout with audit tags on right */
-        .combo-card-wrapper {
-            display: flex;
-            background: white;
-            margin-bottom: 15px;
-            border-radius: 8px;
-            border-left: 4px solid #ffd700;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-        }
-        .combo-card-wrapper:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
-        .combo-card-wrapper.iron-wrapper {
-            border-left-color: #9b59b6;
-        }
-        .combo-card-main {
-            flex: 1;
-            min-width: 0;
-            padding: 15px;
-        }
-        .combo-card-audit {
-            width: 320px;
-            flex-shrink: 0;
-            padding: 12px;
-            border-left: 1px solid #e9ecef;
-            background: linear-gradient(to bottom, #fafafa 0%, #fff 100%);
-            overflow-y: auto;
-        }
-        .combo-card-audit .audit-phase-title {
-            font-size: 11px;
-            font-weight: bold;
-            color: #9b59b6;
-            margin-bottom: 6px;
         }
 
         /* Audit Tags for Super Level 1 */
@@ -514,13 +568,26 @@ fn generate_combined_html(
             opacity: 1;
         }
     </style>
+    <script>
+        function toggleProduct(id) {
+            const content = document.getElementById('product-content-' + id);
+            const header = document.getElementById('product-header-' + id);
+            if (content.classList.contains('expanded')) {
+                content.classList.remove('expanded');
+                header.classList.add('collapsed');
+            } else {
+                content.classList.add('expanded');
+                header.classList.remove('collapsed');
+            }
+        }
+    </script>
 </head>
 <body>
     <div class="container">
         <div class="header">
             <h1>📊 组合扫描报告 - Super Level 1 (AAA级)</h1>
             <div class="meta">
-                扫描时间: {timestamp} | 市场场景: {scene_name} | 模式: {mode_desc}
+                扫描时间: {timestamp} | 市场场景: {type_name} | 模式: {mode_desc}
             </div>
         </div>
 
@@ -541,15 +608,22 @@ fn generate_combined_html(
                 <div class="summary-label">铁鹰式</div>
                 <div class="summary-value" style="color: #9b59b6;">{total_iron_condors}</div>
             </div>
+            <div class="summary-item">
+                <div class="summary-label">日历价差</div>
+                <div class="summary-value" style="color: #e67e22;">{total_calendars}</div>
+            </div>
         </div>"#);
 
     html = html.replace("{timestamp}", &timestamp);
-    html = html.replace("{scene_name}", scene.name_cn());
+    html = html.replace("{type_name}", scene.name_cn());
     html = html.replace("{mode_desc}", mode_desc);
     html = html.replace("{total_products}", &total_products.to_string());
     html = html.replace("{total_super}", &total_super.to_string());
     html = html.replace("{total_spreads}", &total_spreads.to_string());
     html = html.replace("{total_iron_condors}", &total_iron_condors.to_string());
+    html = html.replace("{total_calendars}", &total_calendars.to_string());
+
+    let mut panel_id = 0usize;
 
     // === Vertical Spreads Section ===
     html.push_str(r#"
@@ -564,16 +638,31 @@ fn generate_combined_html(
     if total_spreads == 0 {
         html.push_str(r#"<div class="no-results">未找到AAA级垂直价差组合</div>"#);
     } else {
+        let mut first_shown = true;
         for result in results {
             if result.spread_combos.is_empty() {
                 continue;
             }
 
-            html.push_str(&format!("<div class='product-header'>{} ({})</div>\n", result.product, result.exchange));
+            let collapsed_class = if first_shown { "" } else { " collapsed" };
+            let expanded_class = if first_shown { " expanded" } else { "" };
+            first_shown = false;
+
+            html.push_str(&format!(
+                "<div class='product-section'>\
+                 <div id='product-header-{}' class='product-header{}' onclick=\"toggleProduct('{}')\">\
+                 <span>📈 {} ({}) - {} 个AAA级</span><span class='toggle'>▼</span></div>\
+                 <div id='product-content-{}' class='product-content{}'>\n",
+                panel_id, collapsed_class, panel_id, result.product, result.exchange, result.spread_combos.len(),
+                panel_id, expanded_class
+            ));
 
             for combo in &result.spread_combos {
                 html.push_str(&generate_spread_card_html(combo));
             }
+
+            html.push_str("</div></div>\n");
+            panel_id += 1;
         }
     }
 
@@ -590,16 +679,72 @@ fn generate_combined_html(
     if total_iron_condors == 0 {
         html.push_str(r#"<div class="no-results">未找到AAA级铁鹰式组合</div>"#);
     } else {
+        let mut first_shown = true;
         for result in results {
             if result.iron_condors.is_empty() {
                 continue;
             }
 
-            html.push_str(&format!("<div class='product-header'>{} ({})</div>\n", result.product, result.exchange));
+            let collapsed_class = if first_shown { "" } else { " collapsed" };
+            let expanded_class = if first_shown { " expanded" } else { "" };
+            first_shown = false;
+
+            html.push_str(&format!(
+                "<div class='product-section'>\
+                 <div id='product-header-{}' class='product-header{}' onclick=\"toggleProduct('{}')\">\
+                 <span>🦅 {} ({}) - {} 个AAA级</span><span class='toggle'>▼</span></div>\
+                 <div id='product-content-{}' class='product-content{}'>\n",
+                panel_id, collapsed_class, panel_id, result.product, result.exchange, result.iron_condors.len(),
+                panel_id, expanded_class
+            ));
 
             for condor in &result.iron_condors {
                 html.push_str(&generate_iron_condor_card_html(condor));
             }
+
+            html.push_str("</div></div>\n");
+            panel_id += 1;
+        }
+    }
+
+    // === Calendar Spreads Section ===
+    html.push_str(r#"
+        <div class="section-header" style="background: linear-gradient(135deg, #e67e22 0%, #f39c12 100%);">
+            <span>📅 日历价差 (Calendar Spread)</span>
+            <span class="section-count">"#);
+    html.push_str(&total_calendars.to_string());
+    html.push_str(r#" 个AAA级</span>
+        </div>
+    "#);
+
+    if total_calendars == 0 {
+        html.push_str(r#"<div class="no-results">未找到AAA级日历价差组合</div>"#);
+    } else {
+        let mut first_shown = true;
+        for result in results {
+            if result.calendar_spreads.is_empty() {
+                continue;
+            }
+
+            let collapsed_class = if first_shown { "" } else { " collapsed" };
+            let expanded_class = if first_shown { " expanded" } else { "" };
+            first_shown = false;
+
+            html.push_str(&format!(
+                "<div class='product-section'>\
+                 <div id='product-header-{}' class='product-header{}' onclick=\"toggleProduct('{}')\">\
+                 <span>📅 {} ({}) - {} 个AAA级</span><span class='toggle'>▼</span></div>\
+                 <div id='product-content-{}' class='product-content{}'>\n",
+                panel_id, collapsed_class, panel_id, result.product, result.exchange, result.calendar_spreads.len(),
+                panel_id, expanded_class
+            ));
+
+            for cal in &result.calendar_spreads {
+                html.push_str(&generate_calendar_card_html(cal));
+            }
+
+            html.push_str("</div></div>\n");
+            panel_id += 1;
         }
     }
 
@@ -612,38 +757,35 @@ fn generate_combined_html(
 }
 
 fn generate_spread_card_html(combo: &SpreadCombo) -> String {
-    let mut card_html = format!(r#"<div class="combo-card-wrapper">
-        <div class="combo-card-main">
-            <div class="combo-header">
-                <span class="combo-title">{} {}</span>
-                <span class="super-badge">💎 AAA</span>
-            </div>
-            <div class="combo-details">
-                <div class="leg buy">
-                    <div style="font-weight: bold; margin-bottom: 5px;">📥 买入腿</div>
-                    <div class="leg-row"><span>代码</span><span>{}</span></div>
-                    <div class="leg-row"><span>行权价</span><span>{:.0}</span></div>
-                    <div class="leg-row"><span>价格</span><span>{:.2}</span></div>
-                    <div class="leg-row"><span>IV</span><span>{:.1}%</span></div>
-                    <div class="leg-row"><span>Delta</span><span>{:.3}</span></div>
-                </div>
-                <div class="leg sell">
-                    <div style="font-weight: bold; margin-bottom: 5px;">📤 卖出腿</div>
-                    <div class="leg-row"><span>代码</span><span>{}</span></div>
-                    <div class="leg-row"><span>行权价</span><span>{:.0}</span></div>
-                    <div class="leg-row"><span>价格</span><span>{:.2}</span></div>
-                    <div class="leg-row"><span>IV</span><span>{:.1}%</span></div>
-                    <div class="leg-row"><span>Delta</span><span>{:.3}</span></div>
-                </div>
-            </div>
-            <div class="metrics">
-                <span class="metric"><span class="metric-label">净成本:</span><span class="metric-value">{:.2} (¥{:.0})</span></span>
-                <span class="metric"><span class="metric-label">盈亏比:</span><span class="metric-value">{}</span></span>
-                <span class="metric"><span class="metric-label">最大收益:</span><span class="metric-value">¥{:.0}</span></span>
-            </div>
-            <div class="super-desc">{}</div>
+    let mut card_html = format!(r#"<div class="combo-card">
+        <div class="combo-header">
+            <span class="combo-title">{} {}</span>
+            <span class="super-badge">💎 AAA</span>
         </div>
-        <div class="combo-card-audit">"#,
+        <div class="combo-details">
+            <div class="leg buy">
+                <div style="font-weight: bold; margin-bottom: 5px;">📥 买入腿</div>
+                <div class="leg-row"><span>代码</span><span>{}</span></div>
+                <div class="leg-row"><span>行权价</span><span>{:.0}</span></div>
+                <div class="leg-row"><span>价格</span><span>{:.2}</span></div>
+                <div class="leg-row"><span>IV</span><span>{:.1}%</span></div>
+                <div class="leg-row"><span>Delta</span><span>{:.3}</span></div>
+            </div>
+            <div class="leg sell">
+                <div style="font-weight: bold; margin-bottom: 5px;">📤 卖出腿</div>
+                <div class="leg-row"><span>代码</span><span>{}</span></div>
+                <div class="leg-row"><span>行权价</span><span>{:.0}</span></div>
+                <div class="leg-row"><span>价格</span><span>{:.2}</span></div>
+                <div class="leg-row"><span>IV</span><span>{:.1}%</span></div>
+                <div class="leg-row"><span>Delta</span><span>{:.3}</span></div>
+            </div>
+        </div>
+        <div class="metrics">
+            <span class="metric"><span class="metric-label">净成本:</span><span class="metric-value">{:.2} (¥{:.0})</span></span>
+            <span class="metric"><span class="metric-label">盈亏比:</span><span class="metric-value">{}</span></span>
+            <span class="metric"><span class="metric-label">最大收益:</span><span class="metric-value">¥{:.0}</span></span>
+        </div>
+        <div class="super-desc">{}</div>"#,
         combo.direction.icon(),
         combo.month,
         combo.buy_code,
@@ -663,52 +805,49 @@ fn generate_spread_card_html(combo: &SpreadCombo) -> String {
         combo.super_level1_desc
     );
 
-    // Add audit tags on the right side
+    // Add audit tags below the main card content
     card_html.push_str(&generate_spread_audit_tags_html(combo));
-    card_html.push_str("\n        </div>\n    </div>");
+    card_html.push_str("\n    </div>");
     card_html
 }
 
 fn generate_iron_condor_card_html(condor: &iron_condor::IronCondor) -> String {
-    let mut card_html = format!(r#"<div class="combo-card-wrapper iron-wrapper">
-        <div class="combo-card-main">
-            <div class="combo-header">
-                <span class="combo-title">🦅 铁鹰式 {}</span>
-                <span class="super-badge">💎 AAA (不对称)</span>
-            </div>
-            <div class="iron-legs">
-                <div class="iron-leg buy">
-                    <div style="font-weight: bold;">Buy Call</div>
-                    <div>{:.0}</div>
-                    <div>@{:.2}</div>
-                </div>
-                <div class="iron-leg sell">
-                    <div style="font-weight: bold;">Sell Call</div>
-                    <div>{:.0}</div>
-                    <div>@{:.2}</div>
-                </div>
-                <div class="iron-leg sell">
-                    <div style="font-weight: bold;">Sell Put</div>
-                    <div>{:.0}</div>
-                    <div>@{:.2}</div>
-                </div>
-                <div class="iron-leg buy">
-                    <div style="font-weight: bold;">Buy Put</div>
-                    <div>{:.0}</div>
-                    <div>@{:.2}</div>
-                </div>
-            </div>
-            <div class="metrics">
-                <span class="metric"><span class="metric-label">收租比:</span><span class="metric-value">{:.1}%</span></span>
-                <span class="metric"><span class="metric-label">权利金:</span><span class="metric-value">¥{:.0}</span></span>
-                <span class="metric"><span class="metric-label">盈利区间:</span><span class="metric-value">{:.0} - {:.0}</span></span>
-                <span class="metric"><span class="metric-label">效率分数:</span><span class="metric-value">{:.3}</span></span>
-                <span class="metric"><span class="metric-label">IV偏度:</span><span class="metric-value">+{:.1}%</span></span>
-                <span class="metric"><span class="metric-label">净Delta:</span><span class="metric-value">{:.3}</span></span>
-            </div>
-            <div class="super-desc">{}</div>
+    let mut card_html = format!(r#"<div class="combo-card iron-card">
+        <div class="combo-header">
+            <span class="combo-title">🦅 铁鹰式 {}</span>
+            <span class="super-badge">💎 AAA (不对称)</span>
         </div>
-        <div class="combo-card-audit">"#,
+        <div class="iron-legs">
+            <div class="iron-leg buy">
+                <div style="font-weight: bold;">Buy Call</div>
+                <div>{:.0}</div>
+                <div>@{:.2}</div>
+            </div>
+            <div class="iron-leg sell">
+                <div style="font-weight: bold;">Sell Call</div>
+                <div>{:.0}</div>
+                <div>@{:.2}</div>
+            </div>
+            <div class="iron-leg sell">
+                <div style="font-weight: bold;">Sell Put</div>
+                <div>{:.0}</div>
+                <div>@{:.2}</div>
+            </div>
+            <div class="iron-leg buy">
+                <div style="font-weight: bold;">Buy Put</div>
+                <div>{:.0}</div>
+                <div>@{:.2}</div>
+            </div>
+        </div>
+        <div class="metrics">
+            <span class="metric"><span class="metric-label">收租比:</span><span class="metric-value">{:.1}%</span></span>
+            <span class="metric"><span class="metric-label">权利金:</span><span class="metric-value">¥{:.0}</span></span>
+            <span class="metric"><span class="metric-label">盈利区间:</span><span class="metric-value">{:.0} - {:.0}</span></span>
+            <span class="metric"><span class="metric-label">效率分数:</span><span class="metric-value">{:.3}</span></span>
+            <span class="metric"><span class="metric-label">IV偏度:</span><span class="metric-value">+{:.1}%</span></span>
+            <span class="metric"><span class="metric-label">净Delta:</span><span class="metric-value">{:.3}</span></span>
+        </div>
+        <div class="super-desc">{}</div>"#,
         condor.month,
         condor.buy_call_strike, condor.buy_call_price,
         condor.sell_call_strike, condor.sell_call_price,
@@ -723,9 +862,9 @@ fn generate_iron_condor_card_html(condor: &iron_condor::IronCondor) -> String {
         condor.super_level1_desc
     );
 
-    // Add audit tags on the right side
+    // Add audit tags below the main card content
     card_html.push_str(&generate_iron_condor_audit_tags_html(condor));
-    card_html.push_str("\n        </div>\n    </div>");
+    card_html.push_str("\n    </div>");
     card_html
 }
 
@@ -1023,6 +1162,186 @@ fn generate_iron_condor_audit_tags_html(condor: &iron_condor::IronCondor) -> Str
     )
 }
 
+/// Generate card HTML for calendar spreads
+fn generate_calendar_card_html(cal: &calendar::CalendarSpread) -> String {
+    let opt_type_label = match cal.opt_type {
+        options_spread_scanner::OptionType::Call => "Call",
+        options_spread_scanner::OptionType::Put => "Put",
+    };
+
+    let mut card_html = format!(r#"<div class="combo-card" style="border-left-color: #e67e22;">
+        <div class="combo-header">
+            <span class="combo-title">📅 日历价差 {} {:.0} ({} → {})</span>
+            <span class="super-badge">💎 AAA</span>
+        </div>
+        <div class="combo-details">
+            <div class="leg sell">
+                <div style="font-weight: bold; margin-bottom: 5px;">📤 卖出近月 ({})</div>
+                <div class="leg-row"><span>代码</span><span>{}</span></div>
+                <div class="leg-row"><span>行权价</span><span>{:.0}</span></div>
+                <div class="leg-row"><span>价格</span><span>{:.2}</span></div>
+                <div class="leg-row"><span>IV</span><span>{:.1}%</span></div>
+                <div class="leg-row"><span>Delta</span><span>{:.3}</span></div>
+                <div class="leg-row"><span>Theta</span><span>{:.4}</span></div>
+            </div>
+            <div class="leg buy">
+                <div style="font-weight: bold; margin-bottom: 5px;">📥 买入远月 ({})</div>
+                <div class="leg-row"><span>代码</span><span>{}</span></div>
+                <div class="leg-row"><span>行权价</span><span>{:.0}</span></div>
+                <div class="leg-row"><span>价格</span><span>{:.2}</span></div>
+                <div class="leg-row"><span>IV</span><span>{:.1}%</span></div>
+                <div class="leg-row"><span>Delta</span><span>{:.3}</span></div>
+                <div class="leg-row"><span>Theta</span><span>{:.4}</span></div>
+            </div>
+        </div>
+        <div class="metrics">
+            <span class="metric"><span class="metric-label">IV差:</span><span class="metric-value">{:+.1}%</span></span>
+            <span class="metric"><span class="metric-label">Theta比:</span><span class="metric-value">{:.2}x</span></span>
+            <span class="metric"><span class="metric-label">净Delta:</span><span class="metric-value">{:.3}</span></span>
+            <span class="metric"><span class="metric-label">净成本:</span><span class="metric-value">{:.2} (¥{:.0})</span></span>
+            <span class="metric"><span class="metric-label">跨月:</span><span class="metric-value">{}个月</span></span>
+            <span class="metric"><span class="metric-label">远月IV分位:</span><span class="metric-value">{:.0}%</span></span>
+        </div>
+        <div class="super-desc">{}</div>"#,
+        opt_type_label,
+        cal.strike,
+        cal.near_month,
+        cal.far_month,
+        // Sell leg (near month)
+        cal.near_month,
+        cal.sell_code,
+        cal.strike,
+        cal.sell_price,
+        cal.sell_iv * 100.0,
+        cal.sell_delta,
+        cal.sell_theta,
+        // Buy leg (far month)
+        cal.far_month,
+        cal.buy_code,
+        cal.strike,
+        cal.buy_price,
+        cal.buy_iv * 100.0,
+        cal.buy_delta,
+        cal.buy_theta,
+        // Metrics
+        cal.iv_diff * 100.0,
+        cal.theta_ratio,
+        cal.net_delta,
+        cal.net_cost,
+        cal.net_cost_money,
+        cal.month_gap,
+        cal.far_iv_percentile * 100.0,
+        cal.super_level1_desc
+    );
+
+    card_html.push_str(&generate_calendar_audit_tags_html(cal));
+    card_html.push_str("\n    </div>");
+    card_html
+}
+
+/// Generate audit tags HTML for calendar spreads
+fn generate_calendar_audit_tags_html(cal: &calendar::CalendarSpread) -> String {
+    let (t_iv, t_theta, t_delta, t_atm, t_gap_min, t_gap_max) = cal.calendar_type.thresholds();
+    let type_name = cal.calendar_type.name_cn();
+
+    let gap_desc = match t_gap_max {
+        Some(max) if max == t_gap_min => format!("={}个月", t_gap_min),
+        Some(max) => format!("{}~{}个月", t_gap_min, max),
+        None => format!("≥{}个月", t_gap_min),
+    };
+
+    // Rule 1: IV期限结构审计
+    let iv_diff_pass = cal.iv_diff >= t_iv;
+    let iv_diff_class = if iv_diff_pass { "computed-pass" } else { "pass" };
+    let iv_diff_tooltip = format!(
+        "期限结构倒挂审计({})：近月IV - 远月IV = {:+.1}%，要求≥{:.0}%。只有当近月IV显著高于远月时，你卖出的权利金才具有超额恐慌溢价，这是日历价差获利的核心动力。",
+        type_name, cal.iv_diff * 100.0, t_iv * 100.0
+    );
+
+    // Rule 2: Theta效率审计
+    let theta_pass = cal.theta_ratio >= t_theta;
+    let theta_class = if theta_pass { "computed-pass" } else { "pass" };
+    let theta_tooltip = format!(
+        "时间价值杠杆审计({})：|近月Theta|/|远月Theta| = {:.2}x，要求≥{:.1}x。确保你每天收割的「租金」远超你支付的持仓成本。",
+        type_name, cal.theta_ratio, t_theta
+    );
+
+    // Rule 3: Delta敞口审计
+    let delta_pass = cal.net_delta.abs() <= t_delta;
+    let delta_class = if delta_pass { "computed-pass" } else { "pass" };
+    let delta_tooltip = format!(
+        "中性对冲审计({})：|Net Delta| = {:.3}，要求≤{:.2}。日历价差应保持方向中性，Net Delta越小代表组合对标的小幅波动越不敏感。",
+        type_name, cal.net_delta.abs(), t_delta
+    );
+
+    // Rule 4: 值平度审计
+    let atm_pass = cal.atm_distance <= t_atm;
+    let atm_class = if atm_pass { "computed-pass" } else { "pass" };
+    let atm_tooltip = format!(
+        "行权精准度审计({})：ATM距离 = {:.1}%，要求≤{:.0}%。标的价格距离行权价越近，Theta损耗最快。超出意味着组合已偏离「盈利帐篷」中心，收割效率将大幅衰减。",
+        type_name, cal.atm_distance * 100.0, t_atm * 100.0
+    );
+
+    // Rule 5: 月份跨度审计
+    let month_gap_pass = cal.month_gap >= t_gap_min && t_gap_max.map_or(true, |max| cal.month_gap <= max);
+    let month_gap_class = if month_gap_pass { "computed-pass" } else { "pass" };
+    let month_gap_tooltip = format!(
+        "期限利差审计({})：跨{}个月，要求{}。拉开近远月的时间价值损耗梯度，但也需警惕远端Vega敞口的扩大。",
+        type_name, cal.month_gap, gap_desc
+    );
+
+    // Bonus: 远月Vega风险审计
+    let far_iv_pct_pass = cal.far_iv_percentile < 0.30;
+    let far_iv_pct_class = if far_iv_pct_pass { "computed-pass" } else { "pass" };
+    let far_iv_pct_tooltip = format!(
+        "远月Vega风险审计：远月IV分位 {:.0}%，要求<30%。远月IV处于高位时买入成本高，且整体波动率下降会导致远月腿巨亏（Vega crush）。",
+        cal.far_iv_percentile * 100.0
+    );
+
+    format!(
+        r#"
+        <div class="audit-tags-section">
+            <div style="font-size: 11px; font-weight: bold; color: #e67e22; margin-bottom: 8px;">
+                🔍 Super Level 1 审计标签 (日历价差 · {})
+            </div>
+
+            <div class="audit-phase">
+                <span class="audit-tag {}">
+                    IV期限结构审计
+                    <span class="tooltip">{}</span>
+                </span>
+                <span class="audit-tag {}">
+                    Theta效率审计
+                    <span class="tooltip">{}</span>
+                </span>
+                <span class="audit-tag {}">
+                    Delta敞口审计
+                    <span class="tooltip">{}</span>
+                </span>
+                <span class="audit-tag {}">
+                    值平度审计
+                    <span class="tooltip">{}</span>
+                </span>
+                <span class="audit-tag {}">
+                    月份跨度审计
+                    <span class="tooltip">{}</span>
+                </span>
+                <span class="audit-tag {}">
+                    远月Vega风险审计
+                    <span class="tooltip">{}</span>
+                </span>
+            </div>
+        </div>"#,
+        type_name,
+        iv_diff_class, iv_diff_tooltip,
+        theta_class, theta_tooltip,
+        delta_class, delta_tooltip,
+        atm_class, atm_tooltip,
+        month_gap_class, month_gap_tooltip,
+        far_iv_pct_class, far_iv_pct_tooltip,
+    )
+}
+
 fn main() {
     // Load .env
     let env_paths = [".env", "../.env", "../../.env"];
@@ -1060,7 +1379,7 @@ fn main() {
 
     for product in products {
         if let Some(result) = scan_product(product, &cli) {
-            if !result.spread_combos.is_empty() || !result.iron_condors.is_empty() || cli.symbol.is_some() {
+            if !result.spread_combos.is_empty() || !result.iron_condors.is_empty() || !result.calendar_spreads.is_empty() || cli.symbol.is_some() {
                 results.push(result);
             }
         }
@@ -1086,10 +1405,12 @@ fn main() {
     // Print summary
     let total_spreads: usize = results.iter().map(|r| r.spread_combos.len()).sum();
     let total_iron_condors: usize = results.iter().map(|r| r.iron_condors.len()).sum();
-    let total_super = total_spreads + total_iron_condors;
+    let total_calendars: usize = results.iter().map(|r| r.calendar_spreads.len()).sum();
+    let total_super = total_spreads + total_iron_condors + total_calendars;
 
     eprintln!("📊 Summary:");
     eprintln!("   Total Super Level 1 (AAA级): {}", total_super);
     eprintln!("   Vertical Spreads: {}", total_spreads);
     eprintln!("   Iron Condors: {}", total_iron_condors);
+    eprintln!("   Calendar Spreads: {}", total_calendars);
 }

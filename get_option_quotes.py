@@ -12,10 +12,11 @@ def main():
 
     contract_code = sys.argv[1].lower()
     
-    # Extract symbol from contract code (e.g., 'fu' from 'fu2604')
-    match = re.match(r'^([a-zA-Z]+)\d{4}$', contract_code)
+    # Extract symbol from contract code
+    # CZCE uses 3-digit format (e.g., 'sa604'), other exchanges use 4-digit (e.g., 'fu2604')
+    match = re.match(r'^([a-zA-Z]+)\d{3,4}$', contract_code)
     if not match:
-        print(f"❌ Invalid contract code format: {contract_code}. Expected something like 'fu2604'.")
+        print(f"❌ Invalid contract code format: {contract_code}. Expected 'fu2604' (4-digit) or 'sa604' (3-digit for CZCE).")
         sys.exit(1)
         
     symbol = match.group(1)
