@@ -32,6 +32,10 @@ Step 7: 交易计划 (含操作条件与排除条件)
 
 ## 启动复盘
 
+> [!WARNING]
+> **Script Execution Path**: 必须从项目根目录的 `scripts/` 文件夹拉取执行脚本 (e.g., `python scripts/step0_global.py`)。
+> **严禁**执行或参考任何 `auto/` 文件夹下的脚本，该目录下的脚本已被废弃，会导致不可预料的合并与路径错误。
+
 ```bash
 cd /Users/daniel/Desktop/futures
 source venv/bin/activate
