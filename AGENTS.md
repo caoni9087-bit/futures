@@ -550,6 +550,13 @@ Agent 分析需回答 (Language: Chinese):
    - 综合判断: 给出 **最终多空方向** (Direction) 和 **置信度** (Confidence)。
    - 编写报告: `output/.../step_result/step5_{CODE}_result.md` (Language: Chinese)。
 
+3. **自动化填充 (可选)**:
+   - 运行自动化脚本批量读取所有品种的 `prompt.md` 并生成结构化的初步分析报告，同时填充 Polymarket 分析占位符，以大幅节省 Agent 的手动编写时间:
+
+   ```bash
+   python scripts/fill_step5_analysis.py
+   ```
+
 ---
 
 ## Step 5 Summary: 汇总报告
@@ -728,6 +735,56 @@ python scripts/step5_summary.py --dir output/...
 
 ---
 
+## Step 9: 全局复盘与报告生成 (Overview Report) ✅
+
+**目标**: 汇总 Step 0 到 Step 7 的所有结果，生成一份包含宏观信息、当前盘面、热点板块、重点获选品种深度分析（含威科夫推演）及全盘预测的终极 HTML 报告，并上传至服务器。
+
+本步骤采用 **"Modular Assembly"** 模式，分为三个阶段：
+
+### Step 9a: 生成分析提示词 (Prompt Generation)
+
+**脚本**: `scripts/step9_overview.py --mode prompt`
+
+```bash
+python scripts/step9_overview.py --dir output/20260307_review --mode prompt
+```
+
+- **功能**:
+  - 自动提取 Step 4 各维度针对重点品种的原始信号（如 RSI 超买、期权高 IV）。
+  - **HTML 片段提示**: 生成 `step_result/step9_html_fragments_prompt.md`，指导 Agent 转换基础数据。
+  - **品种深度分析提示**: 为每个重点品种生成 `step_result/step9_{CODE}_prompt.md`。
+  - **宏观预测提示**: 生成 `step_result/step9_macro_prompt.md`。
+
+### Step 9b: Agent 深度分析与片段转换 (Analysis & Fragment Conversion)
+
+**核心任务**: Agent (IDE) 读取 9a 生成的提示词文件，进行逻辑推演与格式转换。
+
+1. **HTML 片段转换**: 读取 `step9_html_fragments_prompt.md`，将以下原始 Markdown 结果转换为带有 CSS 样式的 HTML 片段（建议使用 `div` 包装，表格使用 `table/tr/td` 并添加 Bootstrap 类名），并保存：
+   - `step0_result.md` -> `step_result/step0_result.html_fragment`
+   - `step2_result.md` -> `step_result/step2_result.html_fragment`
+   - `step3_result.md` -> `step_result/step3_result.html_fragment`
+   - `step7_result.md` -> 提取对应品种的计划并保存为 `step_result/step9_{CODE}_result.html_fragment` (作为无 9b 分析时的降级方案)
+
+2. **重点品种深度分析**: 读取 `step9_{CODE}_prompt.md`，结合威科夫图表，撰写深度分析。**必须输出为 HTML 片段**，保存为 `step_result/step9_{CODE}_result.html_fragment`。
+
+3. **全局宏观预测**: 读取 `step9_macro_prompt.md`，撰写宏观走向预测 HTML 片段，保存为 `step_result/step9_macro_result.html_fragment`。
+
+### Step 9c: 最终报告组装与上传 (Assembly & Upload)
+
+**脚本**: `scripts/step9_overview.py --mode assemble`
+
+```bash
+python scripts/step9_overview.py --dir output/$(date +%Y%m%d)_review --mode assemble
+```
+
+- **功能**:
+  - **优先读取 HTML 片段**: 脚本将自动检测是否存在 `.html_fragment` 文件。如果存在，则直接嵌入这些经过 Agent 精准排版的 HTML。
+  - **降级回退**: 如果不存在 HTML 片段，则读取原始 `.md` 文件并进行基础转换，确保报告不留白。
+  - 生成最终的复盘 HTML 报告并上传。
+
+---
+---
+
 ## 文件结构
 
 ```text
@@ -747,9 +804,11 @@ futures/
 │   ├── step5_analysis.py     # 品种分析
 │   ├── step5f_chain.py       # 产业链分析
 │   ├── step5d_polymarket.py  # Polymarket情绪 (含内幕交易标记)
+│   ├── fill_step5_analysis.py# 自动批量填充 Step 5 Agent 分析报告
 │   ├── step6_position.py     # 持仓复盘
 │   ├── step7_plan.py         # 交易计划
-│   └── step8_dashboard.py    # 仪表盘生成
+│   ├── step8_dashboard.py    # 仪表盘生成
+│   └── step9_overview.py     # 全局复盘与HTML报告生成/上传
 └── output/
     └── YYYYMMDD_review/
         ├── step0_data.json
@@ -784,3 +843,4 @@ futures/
 | 20:00-20:30 | Step 6 持仓复盘              |
 | 20:30-21:00 | Step 7 交易计划              |
 | 21:00-21:10 | Step 8 生成分析仪表盘        |
+| 21:10-21:20 | Step 9 全局复盘总结与上传     |
