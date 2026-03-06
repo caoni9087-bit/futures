@@ -268,24 +268,7 @@ def generate_llm_prompt(data):
 
 def call_llm_analysis_step2(data):
     """调用LLM进行市场总览分析"""
-    prompt = generate_llm_prompt(data)
-    if not prompt:
-        return None
-
-    messages = [
-        {"role": "system", "content": "你是一位资深期货市场分析师，输出语言为中文，格式为 Markdown。"},
-        {"role": "user", "content": prompt}
-    ]
-
-    try:
-        print("🤖 Step 2: 调用 LLM 进行市场总览分析...", file=sys.stderr)
-        client = LLMClient()
-        result = client.chat(messages=messages, max_tokens=8000)
-        if result:
-            print("✅ Step 2: LLM 分析完成", file=sys.stderr)
-            return result
-    except Exception as e:
-        print(f"⚠️ Step 2 LLM 分析失败: {e}", file=sys.stderr)
+    print("🤖 Step 2: Agent 将自行完成分析，跳过 LLM API 调用...", file=sys.stderr)
     return None
 
 def generate_result_markdown(data, output_dir):

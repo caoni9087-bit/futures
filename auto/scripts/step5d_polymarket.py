@@ -175,19 +175,9 @@ def main():
 **语气**: 专业、洞察、聚焦 Smart Money。使用 emoji (🔴, 🟢, ⚠️) 来增强可读性。
 """
 
-        # Call LLM
+        # Call LLM skipped, agent handles it
         llm_analysis = None
-        try:
-            messages = [
-                {"role": "system", "content": "你是一位专注于预测市场的 Smart Money 分析师，输出语言为中文，格式为 Markdown。"},
-                {"role": "user", "content": prompt_content}
-            ]
-            client = LLMClient()
-            llm_analysis = client.chat(messages=messages, max_tokens=8000)
-            if llm_analysis:
-                print(f"   ✅ Step 5d: LLM 分析完成 for {target_code}", file=sys.stderr)
-        except Exception as e:
-            print(f"   ⚠️ Step 5d LLM 分析失败: {e}", file=sys.stderr)
+        print(f"🤖 Step 5d: Agent 将自行完成分析，跳过 LLM API 调用...", file=sys.stderr)
 
         # Build content with LLM result
         if llm_analysis:

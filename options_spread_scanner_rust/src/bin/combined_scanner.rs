@@ -327,11 +327,6 @@ fn generate_combined_html(
         }
         .combo-card:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
 
-        .combo-header {
-            display: flex;
-            justify-content: space-between;
-            margin-bottom: 10px;
-        }
         .combo-title { font-weight: bold; color: #2c3e50; }
         .super-badge {
             background: linear-gradient(135deg, #ffd700 0%, #ffed4e 100%);
@@ -342,11 +337,16 @@ fn generate_combined_html(
             font-weight: bold;
         }
 
+        .combo-header {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 10px;
+        }
         .combo-details {
             display: grid;
             grid-template-columns: 1fr 1fr;
-            gap: 10px;
-            margin-bottom: 10px;
+            gap: 12px;
+            margin-bottom: 12px;
         }
         .leg { background: #f8f9fa; padding: 10px; border-radius: 6px; font-size: 13px; }
         .leg.buy { border-left: 3px solid #10b981; }
@@ -365,15 +365,6 @@ fn generate_combined_html(
         .metric { display: flex; gap: 5px; }
         .metric-label { color: #6b7280; }
         .metric-value { font-weight: bold; color: #2c3e50; }
-
-        .iron-card {
-            background: white;
-            padding: 15px;
-            margin-bottom: 15px;
-            border-radius: 8px;
-            border-left: 4px solid #9b59b6;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-        }
 
         .iron-legs {
             display: grid;
@@ -416,13 +407,42 @@ fn generate_combined_html(
             font-style: italic;
         }
 
+        /* Card layout with audit tags on right */
+        .combo-card-wrapper {
+            display: flex;
+            background: white;
+            margin-bottom: 15px;
+            border-radius: 8px;
+            border-left: 4px solid #ffd700;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+        .combo-card-wrapper:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+        .combo-card-wrapper.iron-wrapper {
+            border-left-color: #9b59b6;
+        }
+        .combo-card-main {
+            flex: 1;
+            min-width: 0;
+            padding: 15px;
+        }
+        .combo-card-audit {
+            width: 320px;
+            flex-shrink: 0;
+            padding: 12px;
+            border-left: 1px solid #e9ecef;
+            background: linear-gradient(to bottom, #fafafa 0%, #fff 100%);
+            overflow-y: auto;
+        }
+        .combo-card-audit .audit-phase-title {
+            font-size: 11px;
+            font-weight: bold;
+            color: #9b59b6;
+            margin-bottom: 6px;
+        }
+
         /* Audit Tags for Super Level 1 */
         .audit-tags-section {
-            margin-top: 12px;
             padding: 12px;
-            background: linear-gradient(to right, #f8f5ff 0%, #fff 100%);
-            border-radius: 8px;
-            border-left: 3px solid #9b59b6;
         }
         .audit-phase {
             margin-bottom: 10px;
@@ -451,6 +471,14 @@ fn generate_combined_html(
             background: #ef5350;
             color: white;
         }
+        .audit-tag.computed-pass {
+            background: #4caf50;
+            color: white;
+        }
+        .audit-tag.computed-fail {
+            background: #ef5350;
+            color: white;
+        }
         .audit-tag .tooltip {
             visibility: hidden;
             width: 280px;
@@ -461,9 +489,9 @@ fn generate_combined_html(
             padding: 10px;
             position: absolute;
             z-index: 1000;
-            bottom: 125%;
-            left: 50%;
-            margin-left: -140px;
+            top: 50%;
+            left: 105%;
+            transform: translateY(-50%);
             opacity: 0;
             transition: opacity 0.3s;
             font-size: 11px;
@@ -474,12 +502,12 @@ fn generate_combined_html(
         .audit-tag .tooltip::after {
             content: "";
             position: absolute;
-            top: 100%;
-            left: 50%;
-            margin-left: -5px;
+            top: 50%;
+            left: -5px;
+            margin-top: -5px;
             border-width: 5px;
             border-style: solid;
-            border-color: #333 transparent transparent transparent;
+            border-color: transparent #333 transparent transparent;
         }
         .audit-tag:hover .tooltip {
             visibility: visible;
@@ -584,35 +612,38 @@ fn generate_combined_html(
 }
 
 fn generate_spread_card_html(combo: &SpreadCombo) -> String {
-    let mut card_html = format!(r#"<div class="combo-card">
-        <div class="combo-header">
-            <span class="combo-title">{} {}</span>
-            <span class="super-badge">💎 AAA</span>
-        </div>
-        <div class="combo-details">
-            <div class="leg buy">
-                <div style="font-weight: bold; margin-bottom: 5px;">📥 买入腿</div>
-                <div class="leg-row"><span>代码</span><span>{}</span></div>
-                <div class="leg-row"><span>行权价</span><span>{:.0}</span></div>
-                <div class="leg-row"><span>价格</span><span>{:.2}</span></div>
-                <div class="leg-row"><span>IV</span><span>{:.1}%</span></div>
-                <div class="leg-row"><span>Delta</span><span>{:.3}</span></div>
+    let mut card_html = format!(r#"<div class="combo-card-wrapper">
+        <div class="combo-card-main">
+            <div class="combo-header">
+                <span class="combo-title">{} {}</span>
+                <span class="super-badge">💎 AAA</span>
             </div>
-            <div class="leg sell">
-                <div style="font-weight: bold; margin-bottom: 5px;">📤 卖出腿</div>
-                <div class="leg-row"><span>代码</span><span>{}</span></div>
-                <div class="leg-row"><span>行权价</span><span>{:.0}</span></div>
-                <div class="leg-row"><span>价格</span><span>{:.2}</span></div>
-                <div class="leg-row"><span>IV</span><span>{:.1}%</span></div>
-                <div class="leg-row"><span>Delta</span><span>{:.3}</span></div>
+            <div class="combo-details">
+                <div class="leg buy">
+                    <div style="font-weight: bold; margin-bottom: 5px;">📥 买入腿</div>
+                    <div class="leg-row"><span>代码</span><span>{}</span></div>
+                    <div class="leg-row"><span>行权价</span><span>{:.0}</span></div>
+                    <div class="leg-row"><span>价格</span><span>{:.2}</span></div>
+                    <div class="leg-row"><span>IV</span><span>{:.1}%</span></div>
+                    <div class="leg-row"><span>Delta</span><span>{:.3}</span></div>
+                </div>
+                <div class="leg sell">
+                    <div style="font-weight: bold; margin-bottom: 5px;">📤 卖出腿</div>
+                    <div class="leg-row"><span>代码</span><span>{}</span></div>
+                    <div class="leg-row"><span>行权价</span><span>{:.0}</span></div>
+                    <div class="leg-row"><span>价格</span><span>{:.2}</span></div>
+                    <div class="leg-row"><span>IV</span><span>{:.1}%</span></div>
+                    <div class="leg-row"><span>Delta</span><span>{:.3}</span></div>
+                </div>
             </div>
+            <div class="metrics">
+                <span class="metric"><span class="metric-label">净成本:</span><span class="metric-value">{:.2} (¥{:.0})</span></span>
+                <span class="metric"><span class="metric-label">盈亏比:</span><span class="metric-value">{}</span></span>
+                <span class="metric"><span class="metric-label">最大收益:</span><span class="metric-value">¥{:.0}</span></span>
+            </div>
+            <div class="super-desc">{}</div>
         </div>
-        <div class="metrics">
-            <span class="metric"><span class="metric-label">净成本:</span><span class="metric-value">{:.2} (¥{:.0})</span></span>
-            <span class="metric"><span class="metric-label">盈亏比:</span><span class="metric-value">{}</span></span>
-            <span class="metric"><span class="metric-label">最大收益:</span><span class="metric-value">¥{:.0}</span></span>
-        </div>
-        <div class="super-desc">{}</div>"#,
+        <div class="combo-card-audit">"#,
         combo.direction.icon(),
         combo.month,
         combo.buy_code,
@@ -632,49 +663,52 @@ fn generate_spread_card_html(combo: &SpreadCombo) -> String {
         combo.super_level1_desc
     );
 
-    // Add audit tags
+    // Add audit tags on the right side
     card_html.push_str(&generate_spread_audit_tags_html(combo));
-    card_html.push_str("\n    </div>");
+    card_html.push_str("\n        </div>\n    </div>");
     card_html
 }
 
 fn generate_iron_condor_card_html(condor: &iron_condor::IronCondor) -> String {
-    let mut card_html = format!(r#"<div class="iron-card">
-        <div class="combo-header">
-            <span class="combo-title">🦅 铁鹰式 {}</span>
-            <span class="super-badge">💎 AAA (不对称)</span>
+    let mut card_html = format!(r#"<div class="combo-card-wrapper iron-wrapper">
+        <div class="combo-card-main">
+            <div class="combo-header">
+                <span class="combo-title">🦅 铁鹰式 {}</span>
+                <span class="super-badge">💎 AAA (不对称)</span>
+            </div>
+            <div class="iron-legs">
+                <div class="iron-leg buy">
+                    <div style="font-weight: bold;">Buy Call</div>
+                    <div>{:.0}</div>
+                    <div>@{:.2}</div>
+                </div>
+                <div class="iron-leg sell">
+                    <div style="font-weight: bold;">Sell Call</div>
+                    <div>{:.0}</div>
+                    <div>@{:.2}</div>
+                </div>
+                <div class="iron-leg sell">
+                    <div style="font-weight: bold;">Sell Put</div>
+                    <div>{:.0}</div>
+                    <div>@{:.2}</div>
+                </div>
+                <div class="iron-leg buy">
+                    <div style="font-weight: bold;">Buy Put</div>
+                    <div>{:.0}</div>
+                    <div>@{:.2}</div>
+                </div>
+            </div>
+            <div class="metrics">
+                <span class="metric"><span class="metric-label">收租比:</span><span class="metric-value">{:.1}%</span></span>
+                <span class="metric"><span class="metric-label">权利金:</span><span class="metric-value">¥{:.0}</span></span>
+                <span class="metric"><span class="metric-label">盈利区间:</span><span class="metric-value">{:.0} - {:.0}</span></span>
+                <span class="metric"><span class="metric-label">效率分数:</span><span class="metric-value">{:.3}</span></span>
+                <span class="metric"><span class="metric-label">IV偏度:</span><span class="metric-value">+{:.1}%</span></span>
+                <span class="metric"><span class="metric-label">净Delta:</span><span class="metric-value">{:.3}</span></span>
+            </div>
+            <div class="super-desc">{}</div>
         </div>
-        <div class="iron-legs">
-            <div class="iron-leg buy">
-                <div style="font-weight: bold;">Buy Call</div>
-                <div>{:.0}</div>
-                <div>@{:.2}</div>
-            </div>
-            <div class="iron-leg sell">
-                <div style="font-weight: bold;">Sell Call</div>
-                <div>{:.0}</div>
-                <div>@{:.2}</div>
-            </div>
-            <div class="iron-leg sell">
-                <div style="font-weight: bold;">Sell Put</div>
-                <div>{:.0}</div>
-                <div>@{:.2}</div>
-            </div>
-            <div class="iron-leg buy">
-                <div style="font-weight: bold;">Buy Put</div>
-                <div>{:.0}</div>
-                <div>@{:.2}</div>
-            </div>
-        </div>
-        <div class="metrics">
-            <span class="metric"><span class="metric-label">收租比:</span><span class="metric-value">{:.1}%</span></span>
-            <span class="metric"><span class="metric-label">权利金:</span><span class="metric-value">¥{:.0}</span></span>
-            <span class="metric"><span class="metric-label">盈利区间:</span><span class="metric-value">{:.0} - {:.0}</span></span>
-            <span class="metric"><span class="metric-label">效率分数:</span><span class="metric-value">{:.3}</span></span>
-            <span class="metric"><span class="metric-label">IV偏度:</span><span class="metric-value">+{:.1}%</span></span>
-            <span class="metric"><span class="metric-label">净Delta:</span><span class="metric-value">{:.3}</span></span>
-        </div>
-        <div class="super-desc">{}</div>"#,
+        <div class="combo-card-audit">"#,
         condor.month,
         condor.buy_call_strike, condor.buy_call_price,
         condor.sell_call_strike, condor.sell_call_price,
@@ -689,9 +723,9 @@ fn generate_iron_condor_card_html(condor: &iron_condor::IronCondor) -> String {
         condor.super_level1_desc
     );
 
-    // Add audit tags
+    // Add audit tags on the right side
     card_html.push_str(&generate_iron_condor_audit_tags_html(condor));
-    card_html.push_str("\n    </div>");
+    card_html.push_str("\n        </div>\n    </div>");
     card_html
 }
 
@@ -712,7 +746,7 @@ fn generate_spread_audit_tags_html(combo: &SpreadCombo) -> String {
     } else {
         cost_width_ratio <= 0.30
     };
-    let cost_width_class = if cost_width_pass { "fail" } else { "pass" };
+    let cost_width_class = if cost_width_pass { "computed-pass" } else { "computed-fail" };
     let cost_width_tooltip = format!(
         "性价比审计: 成本宽度比 {:.1}%。{} 要求 {}。{}",
         cost_width_ratio * 100.0,
@@ -722,7 +756,7 @@ fn generate_spread_audit_tags_html(combo: &SpreadCombo) -> String {
     );
 
     let net_delta_pass = net_delta >= 0.15 && net_delta <= 0.25;
-    let net_delta_class = if net_delta_pass { "fail" } else { "pass" };
+    let net_delta_class = if net_delta_pass { "computed-pass" } else { "computed-fail" };
     let net_delta_tooltip = format!(
         "胜率平衡审计: 净Delta {:.3}，要求 0.15~0.25。{}",
         net_delta,
@@ -730,7 +764,7 @@ fn generate_spread_audit_tags_html(combo: &SpreadCombo) -> String {
     );
 
     let buy_delta_pass = combo.buy_delta.abs() >= 0.30 && combo.buy_delta.abs() <= 0.55;
-    let buy_delta_class = if buy_delta_pass { "fail" } else { "pass" };
+    let buy_delta_class = if buy_delta_pass { "computed-pass" } else { "computed-fail" };
     let buy_delta_tooltip = format!(
         "质量门槛审计: 买入腿Delta {:.3}，要求 0.30~0.55 (近ATM)。{}",
         combo.buy_delta.abs(),
@@ -738,7 +772,7 @@ fn generate_spread_audit_tags_html(combo: &SpreadCombo) -> String {
     );
 
     let iv_skew_pass = iv_skew >= 0.05;
-    let iv_skew_class = if iv_skew_pass { "fail" } else { "pass" };
+    let iv_skew_class = if iv_skew_pass { "computed-pass" } else { "computed-fail" };
     let iv_skew_tooltip = format!(
         "偏度套利审计: IV偏度 {:.1}%，要求 ≥5%。卖出腿IV应高于买入腿。{}",
         iv_skew * 100.0,
@@ -749,7 +783,7 @@ fn generate_spread_audit_tags_html(combo: &SpreadCombo) -> String {
     let slippage_estimate = combo.buy_price * 0.01 + combo.sell_price * 0.01;
     let slippage_ratio = slippage_estimate / combo.net_cost;
     let slippage_pass = slippage_ratio < 0.10;
-    let slippage_class = if slippage_pass { "fail" } else { "pass" };
+    let slippage_class = if slippage_pass { "computed-pass" } else { "computed-fail" };
     let slippage_tooltip = format!(
         "流动性磨损审计: 预估滑点占成本 {:.1}%，要求 <10%。{}",
         slippage_ratio * 100.0,
@@ -757,7 +791,7 @@ fn generate_spread_audit_tags_html(combo: &SpreadCombo) -> String {
     );
 
     let oi_pass = combo.buy_vol > 500.0 && combo.sell_vol > 500.0;
-    let oi_class = if oi_pass { "fail" } else { "pass" };
+    let oi_class = if oi_pass { "computed-pass" } else { "computed-fail" };
     let oi_tooltip = format!(
         "持仓深度审计: 买入腿成交量 {:.0}，卖出腿成交量 {:.0}。要求两腿均 >500。{}",
         combo.buy_vol,
@@ -765,6 +799,7 @@ fn generate_spread_audit_tags_html(combo: &SpreadCombo) -> String {
         if oi_pass { "✓ 符合标准" } else { "✗ 流动性不足" }
     );
 
+    // DTE is a manual check item - always grey
     let dte_class = "pass";
     let dte_tooltip = "时间衰减审计: 建议持仓期 20~45 天。需手动检查到期日。";
 
@@ -862,7 +897,7 @@ fn generate_iron_condor_audit_tags_html(condor: &iron_condor::IronCondor) -> Str
     // Calculate audit tag statuses
     // 1. Delta 负相关审计: Net Delta should be close to 0 (|net_delta| <= 0.05)
     let delta_audit_pass = condor.net_delta.abs() <= 0.05;
-    let delta_audit_class = if delta_audit_pass { "fail" } else { "pass" };
+    let delta_audit_class = if delta_audit_pass { "computed-pass" } else { "computed-fail" };
     let delta_audit_tooltip = format!(
         "净Delta应接近0以保持中性，当前净Delta为{:.3}。{}",
         condor.net_delta,
@@ -874,7 +909,7 @@ fn generate_iron_condor_audit_tags_html(condor: &iron_condor::IronCondor) -> Str
         .min(condor.sell_put_vol)
         .min(condor.buy_put_vol);
     let liquidity_audit_pass = min_vol >= 50.0;
-    let liquidity_audit_class = if liquidity_audit_pass { "fail" } else { "pass" };
+    let liquidity_audit_class = if liquidity_audit_pass { "computed-pass" } else { "computed-fail" };
     let liquidity_audit_tooltip = format!(
         "最小成交量: {:.0}。流动性不足会导致滑点损失。{}",
         min_vol,
@@ -887,7 +922,7 @@ fn generate_iron_condor_audit_tags_html(condor: &iron_condor::IronCondor) -> Str
 
     // 4. 效率分数审计
     let efficiency_pass = condor.efficiency_score >= 0.55;
-    let efficiency_class = if efficiency_pass { "fail" } else { "pass" };
+    let efficiency_class = if efficiency_pass { "computed-pass" } else { "computed-fail" };
     let efficiency_tooltip = format!(
         "效率分数审计: 当前效率分数 {:.3}，要求 ≥0.55。{}",
         condor.efficiency_score,
@@ -896,7 +931,7 @@ fn generate_iron_condor_audit_tags_html(condor: &iron_condor::IronCondor) -> Str
 
     // 5. IV偏度审计
     let iv_skew_pass = condor.iv_skew_gap > 0.08;
-    let iv_skew_class = if iv_skew_pass { "fail" } else { "pass" };
+    let iv_skew_class = if iv_skew_pass { "computed-pass" } else { "computed-fail" };
     let iv_skew_tooltip = format!(
         "IV偏度审计: Put IV - Call IV = {:.1}%，要求 >8%。{}",
         condor.iv_skew_gap * 100.0,
@@ -905,7 +940,7 @@ fn generate_iron_condor_audit_tags_html(condor: &iron_condor::IronCondor) -> Str
 
     // 6. 平衡因子审计
     let balance_pass = condor.balance_factor >= 0.5 && condor.balance_factor <= 0.8;
-    let balance_class = if balance_pass { "fail" } else { "pass" };
+    let balance_class = if balance_pass { "computed-pass" } else { "computed-fail" };
     let balance_tooltip = format!(
         "平衡因子审计: 当前 {:.1}%，要求 50%~80%（允许不对称）。{}",
         condor.balance_factor * 100.0,

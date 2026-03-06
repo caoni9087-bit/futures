@@ -67,30 +67,8 @@ def save_agent_prompt(data, output_dir):
     return str(filepath)
 
 def call_llm_analysis_step1(data):
-    """调用LLM进行Polymarket分析"""
-    poly_summary = "\n".join(data.get("summary", []))
-    if not poly_summary:
-        return None
-
-    prompt = POLYMARKET_PROMPT.format(
-        date=data.get("target_date"),
-        poly_summary=poly_summary
-    )
-
-    messages = [
-        {"role": "system", "content": "你是一位专注于预测市场的套利交易员，输出语言为中文，格式为 Markdown。"},
-        {"role": "user", "content": prompt}
-    ]
-
-    try:
-        print("🤖 Step 1: 调用 LLM 进行 Polymarket 分析...", file=sys.stderr)
-        client = LLMClient()
-        result = client.chat(messages=messages, max_tokens=8000)
-        if result:
-            print("✅ Step 1: LLM 分析完成", file=sys.stderr)
-            return result
-    except Exception as e:
-        print(f"⚠️ Step 1 LLM 分析失败: {e}", file=sys.stderr)
+    """调用LLM进行Polymarket分析 (Skips LLM call as per AGENTS.md)"""
+    print("🤖 Step 1: Agent 将自行完成分析，跳过 LLM API 调用...", file=sys.stderr)
     return None
 
 
