@@ -746,30 +746,280 @@ python scripts/step5_summary.py --dir output/...
 **脚本**: `scripts/step9_overview.py --mode prompt`
 
 ```bash
-python scripts/step9_overview.py --dir output/20260307_review --mode prompt
+python scripts/step9_overview.py --dir output/$(date +%Y%m%d)_review --mode prompt
 ```
 
 - **功能**:
-  - 自动提取 Step 4 各维度针对重点品种的原始信号（如 RSI 超买、期权高 IV）。
-  - **HTML 片段提示**: 生成 `step_result/step9_html_fragments_prompt.md`，指导 Agent 转换基础数据。
-  - **品种深度分析提示**: 为每个重点品种生成 `step_result/step9_{CODE}_prompt.md`。
-  - **宏观预测提示**: 生成 `step_result/step9_macro_prompt.md`。
+  - 自动从**当日流水线结果**中动态识别重点品种，禁止手写固定代码示例。
+  - 重点品种识别优先级：
+    1. `step4_merge_data.json` 的 `high` / `medium`
+    2. `step4_result.md`
+    3. `step5/` 子目录中的实际分析结果
+    4. `step7_result.md`
+  - 生成以下提示词文件：
+    - `step_result/step9_html_fragments_prompt.md`
+    - `step_result/step9_macro_prompt.md`
+    - `step_result/step9_{CODE}_prompt.md`
+
+- **当前 Prompt 覆盖范围**:
+  - `step9_html_fragments_prompt.md` 必须覆盖：
+    - `step0_result.md`
+    - `step1_result.md`
+    - `step2_result.md`
+    - `step3_result.md`
+    - `step6_result.md`
+    - `step7_result.md`
+  - `step9_{CODE}_prompt.md` 必须明确引用：
+    - Step 1 预测市场摘要
+    - Step 4 多维筛选信号
+    - Step 5 单品种分析结果
+    - Step 7 交易计划
+    - Step 4e 对应品种威科夫详细报告与图表
 
 ### Step 9b: Agent 深度分析与片段转换 (Analysis & Fragment Conversion)
 
-**核心任务**: Agent (IDE) 读取 9a 生成的提示词文件，进行逻辑推演与格式转换。
+**核心任务**: Agent (IDE) 读取 9a 生成的提示词文件，输出可直接嵌入的 HTML 片段。
 
-1. **HTML 片段转换**: 读取 `step9_html_fragments_prompt.md`，将以下原始 Markdown 结果转换为带有 CSS 样式的 HTML 片段（建议使用 `div` 包装，表格使用 `table/tr/td` 并添加 Bootstrap 类名），并保存：
-   - `step0_result.md` -> `step_result/step0_result.html_fragment`
-   - `step2_result.md` -> `step_result/step2_result.html_fragment`
-   - `step3_result.md` -> `step_result/step3_result.html_fragment`
-   - `step7_result.md` -> 提取对应品种的计划并保存为 `step_result/step9_{CODE}_result.html_fragment` (作为无 9b 分析时的降级方案)
+#### 9b-1. 公共模块 HTML 片段
 
-2. **重点品种深度分析**: 读取 `step9_{CODE}_prompt.md`，结合威科夫图表，撰写深度分析。**必须输出为 HTML 片段**，保存为 `step_result/step9_{CODE}_result.html_fragment`。
+至少生成以下 HTML 片段：
 
-3. **全局宏观预测**: 读取 `step9_macro_prompt.md`，撰写宏观走向预测 HTML 片段，保存为 `step_result/step9_macro_result.html_fragment`。
+- `step_result/step0_result.html_fragment`
+- `step_result/step1_result.html_fragment`
+- `step_result/step2_result.html_fragment`
+- `step_result/step3_result.html_fragment`
+- `step_result/step6_result.html_fragment`
+- `step_result/step7_result.html_fragment`
+- `step_result/step9_macro_result.html_fragment`
+
+**要求**:
+- 全中文展示。
+- 不保留 `_请根据数据填写_`、`Prompt Available`、`Report Pending` 等占位文字。
+- 使用标准 HTML 标签（`div` / `table` / `ul` / `li` / `p`），不要依赖 Markdown 降级回退。
+
+#### 9b-2. 单品种 HTML 片段
+
+对每个动态识别出的重点品种，生成：
+
+- `step_result/step9_{CODE}_result.html_fragment`
+
+**当前标准输出结构**（必须尽量复现）:
+
+1. **原始分析总览**
+   - 展示该品种的技术方向、技术评分、当前价格、期权信号、平均 IV、板块共振等核心字段。
+
+2. **驱动与关注点**
+   - 仅保留与目标品种最相关的 Step 4 / Step 5 信号摘要。
+   - **禁止**在该区域展示“新闻摘要”小节。
+   - 应按信号类别组织成标准 HTML 列表，而不是 Markdown 原文。
+
+3. **预测市场补充**
+   - **不要输出详细合约数据堆砌**。
+   - **不要原样贴 Polymarket Markdown / HTML 源文本**。
+   - 仅输出与该目标品种直接相关或高度相关的**总结性结论**，例如：
+     - 市场是否在交易该品种的向上突破 / 向下风险
+     - 是否存在异常订单失衡 / 大额挂单
+     - 是否明显受地缘或宏观 headline 驱动
+   - 最终应是一段或数段简洁总结，而不是逐条明细表。
+
+4. **威科夫结论摘要**
+   - 用一句或一段话说明：在原有新闻 / 技术 / 期权 / 情绪 / 预测市场分析基础上，再引入威科夫结构做阶段确认。
+
+5. **威科夫深度解读**
+   - 必须包含以下三个小节：
+     - **【观察】**
+       - 当前处于威科夫哪个阶段（吸筹 / 派发 / 上涨 / 下跌）
+       - 关键事件（SC / AR / ST / Spring / UTAD / SOW 等）
+       - 成交量与价格的配合关系
+     - **【解读】**
+       - 当前阶段的市场含义
+       - 主力资金更可能在吸货、出货还是洗盘
+     - **【预期】**
+       - 下一步最可能演变到什么阶段
+       - 关键确认信号是什么
+
+6. **执行建议**
+   - 结合 Step 7 的同品种计划生成最终执行建议。
+   - 使用标准 HTML（`h5` / `ul` / `li` / `p`）。
+   - **禁止**在最终报告中出现如下原始占位句：
+     - `Step 5 最终分析报告尚未补写...`
+     - `（未找到该品种的 Step 5 Agent 报告）`
+   - 如果缺少 Step 5 最终结论，应改写为更自然的风险控制表达，例如：
+     - `等待更多共振信号确认后再执行，优先轻仓、严格风控。`
 
 ### Step 9c: 最终报告组装与上传 (Assembly & Upload)
+
+**脚本**: `scripts/step9_overview.py --mode assemble`
+
+```bash
+python scripts/step9_overview.py --dir output/$(date +%Y%m%d)_review --mode assemble
+```
+
+- **功能**:
+  - 优先读取 `.html_fragment` 文件并直接嵌入。
+  - 若缺少 `step9_{CODE}_result.html_fragment`，脚本会自动回退到**结构化 HTML fallback**，而不是简单展示 Markdown。
+  - fallback 当前会自动生成：
+    - 原始分析总览
+    - 驱动与关注点
+    - 预测市场补充（总结版）
+    - 威科夫结论摘要
+    - 【观察】 / 【解读】 / 【预期】
+    - 执行建议
+
+> [!IMPORTANT]
+> **Step 8 / Step 9 Prerequisite**: 在执行 Step 8 或 Step 9 **之前**，Agent 必须先阅读本节关于 **Step 8 与 Step 9 的边界**、**Step 9 输出结构** 和 **Checklist** 的说明。
+> 如果未先阅读这些规则，极易出现以下问题：
+> - 把 Dashboard 数据原样堆进 Overview Report
+> - 在 Step 9 中写死重点品种代码
+> - 在关注品种区域输出 Markdown 痕迹或占位文案
+> - 输出与当前约定格式不一致的 HTML 报告
+
+### Step 8 与 Step 9 的边界 [IMPORTANT]
+
+为避免 Dashboard 与 Overview Report 互相重复、职责混乱，必须明确区分 Step 8 与 Step 9 的定位：
+
+#### A. Step 8 Dashboard 的定位
+
+**Step 8 = 数据型仪表盘 (Data Dashboard)**
+
+- 目标是把 Step 5 的多维分析数据做成**可视化浏览面板**。
+- 重点是：
+  - 图表
+  - 指标
+  - 分品种卡片
+  - 预测市场原始结构化数据
+  - 威科夫图像展示
+- Step 8 更像“研究终端 / 面板 / 看板”，而不是最终投研报告。
+
+**Step 8 应重点展示**：
+- Price / MA / RSI / MACD 等技术信息
+- Option 的 IV / PCR / Greeks / Surface 等
+- Polymarket 的 Yes/No / 大额挂单 / 订单失衡 / 内幕标记
+- Wyckoff 图像与摘要
+- News 的清洗摘要与情绪标签
+
+**Step 8 不强求**：
+- 完整宏观叙事
+- 全盘市场总结
+- 跨品种统一的结论式写法
+- 明日交易总计划
+- 持仓复盘
+
+#### B. Step 9 Overview 的定位
+
+**Step 9 = 报告型总览 (Narrative Overview Report)**
+
+- 目标是把 Step 0 到 Step 7 的结果重新组织为一份**可阅读、可汇报、可分享**的终极 HTML 报告。
+- Step 9 的重点不是“展示尽可能多的数据”，而是：
+  - 提炼结论
+  - 解释逻辑
+  - 统一框架
+  - 输出风险与执行建议
+
+**Step 9 应重点展示**：
+- Step 0 宏观结论
+- Step 1 聪明钱与预测市场方向
+- Step 2 当前盘面与市场情绪
+- Step 3 板块轮动
+- Step 4/5 提炼后的重点品种推演
+- Step 6 持仓复盘
+- Step 7 明日交易计划
+- Step 9 Macro 对下一步市场的整体预判
+
+**Step 9 不应照搬 Step 8**：
+- 不应复制大量原始指标
+- 不应贴完整 Polymarket 明细清单
+- 不应贴过多新闻原文
+- 不应把 Dashboard 式的所有数据卡全部塞进总览报告
+
+#### C. Step 8 → Step 9 的衔接原则
+
+Step 9 可以参考 Step 8 的数据，但不能简单复制 Step 8 的展示形式。正确关系应为：
+
+- **Step 8 提供“数据与可视化素材”**
+- **Step 9 提供“结论与叙事整合”**
+
+具体来说：
+
+1. **Step 8 中适合直接复用到 Step 9 的内容**
+   - 威科夫图 (`step4e_{CODE}_wyckoff.png`)
+   - Step 5d 已提取出的 Polymarket 品种关联结果
+   - Step 5 的结构化 JSON 指标
+
+2. **Step 8 中不应直接原样搬到 Step 9 的内容**
+   - 详细 Yes/No 概率清单
+   - 大量重复的新闻标题列表
+   - 过细的技术指标原始表格
+   - 仪表盘式组件布局
+
+3. **Step 9 对 Step 8 数据的正确处理方式**
+   - 看到数据后，要进行总结、筛选、压缩、归纳。
+   - 例如：
+     - Step 8 中 Polymarket 显示 10 条原油合约明细
+     - Step 9 中只需总结成：
+       - “预测市场高度关注原油上破与地缘风险，短线事件驱动特征明显。”
+
+#### D. 当前推荐的工作流
+
+```bash
+# 先完成 Step 5 和 Step 8 的数据沉淀
+python scripts/parse_poly.py --dir output/$(date +%Y%m%d)_review
+python scripts/step8_dashboard.py --dir output/$(date +%Y%m%d)_review
+
+# 再进入 Step 9 的 prompt + fragment + assemble
+python scripts/step9_overview.py --dir output/$(date +%Y%m%d)_review --mode prompt
+# Agent 完成 *.html_fragment
+python scripts/step9_overview.py --dir output/$(date +%Y%m%d)_review --mode assemble
+```
+
+#### E. 交付物边界
+
+- `dashboard.html` = 研究面板 / 数据浏览 / 品种卡
+- `{date}_overview.html` = 最终汇报报告 / 总览结论 / 交易前瞻
+
+两者可以共存，但**不能互相替代**。
+
+### Step 9d: HTML 输出质量要求 [UPDATED]
+
+为保证其他 Agent 能稳定复现当前 Step 9 的输出格式，必须额外遵循以下规则：
+
+1. **必须纳入 Step 1 / Step 6 / Step 7**
+   - 最终总览报告不能只展示 Step 0 / 2 / 3 / 重点品种。
+   - 必须显式展示：
+     - `step1_result` → 预测市场与聪明钱线索
+     - `step6_result` → 当前持仓复盘
+     - `step7_result` → 明日交易计划
+
+2. **重点品种必须动态获取**
+   - 严禁在 Step 9 中写死 `SC / AG / FU` 之类固定示例。
+   - 必须从当日流水线结果中自动识别。
+
+3. **最终报告必须是“HTML 报告”，不是 Markdown 拼贴**
+   - 重点品种区域中的：
+     - 驱动与关注点
+     - 预测市场补充
+     - 执行建议
+     都必须是标准 HTML，而不能保留 Markdown 痕迹。
+
+4. **预测市场补充必须“总结化”**
+   - 不需要详细合约数据。
+   - 不需要大段 Yes/No / 挂单 / 赔率明细。
+   - 只保留与目标品种直接相关的预测市场结论。
+
+5. **移除关注品种中的新闻摘要**
+   - 重点品种区域中不应再出现 `新闻摘要` 小节。
+   - 新闻只作为内部分析输入，不作为当前 Step 9 重点品种卡片的显式输出模块。
+
+6. **控制图片体积**
+   - 威科夫图嵌入最终 HTML 时，必须先压缩 / 缩放。
+   - 建议宽度不超过 1200px，并使用压缩后的 JPEG/Base64。
+
+7. **建议执行顺序**
+   ```bash
+   python scripts/step9_overview.py --dir output/$(date +%Y%m%d)_review --mode prompt
+   # Agent 完成所有 *.html_fragment
+   python scripts/step9_overview.py --dir output/$(date +%Y%m%d)_review --mode assemble
+   ```
 
 **脚本**: `scripts/step9_overview.py --mode assemble`
 
@@ -781,6 +1031,58 @@ python scripts/step9_overview.py --dir output/$(date +%Y%m%d)_review --mode asse
   - **优先读取 HTML 片段**: 脚本将自动检测是否存在 `.html_fragment` 文件。如果存在，则直接嵌入这些经过 Agent 精准排版的 HTML。
   - **降级回退**: 如果不存在 HTML 片段，则读取原始 `.md` 文件并进行基础转换，确保报告不留白。
   - 生成最终的复盘 HTML 报告并上传。
+
+### Step 9e: 执行 Checklist [NEW]
+
+其他 Agent 在执行 Step 9 时，必须逐条核对以下 Checklist：
+
+#### 9e-1. 执行前检查
+- [ ] 已阅读 **Step 8 与 Step 9 的边界 [IMPORTANT]**
+- [ ] 已确认 Step 0 / 1 / 2 / 3 / 4 / 5 / 6 / 7 的输出文件是否齐全
+- [ ] 已确认 `step4_merge_data.json`、`step5/`、`step7_result.md` 可用于动态识别重点品种
+- [ ] 未在 Step 9 中手写固定重点品种代码
+
+#### 9e-2. Prompt 阶段检查
+- [ ] 已运行 `python scripts/step9_overview.py --dir output/... --mode prompt`
+- [ ] 已生成 `step9_html_fragments_prompt.md`
+- [ ] 已生成 `step9_macro_prompt.md`
+- [ ] 已为每个动态识别出的重点品种生成 `step9_{CODE}_prompt.md`
+
+#### 9e-3. 公共 HTML 片段检查
+- [ ] 已生成 `step0_result.html_fragment`
+- [ ] 已生成 `step1_result.html_fragment`
+- [ ] 已生成 `step2_result.html_fragment`
+- [ ] 已生成 `step3_result.html_fragment`
+- [ ] 已生成 `step6_result.html_fragment`
+- [ ] 已生成 `step7_result.html_fragment`
+- [ ] 已生成 `step9_macro_result.html_fragment`
+
+#### 9e-4. 单品种 HTML 片段检查
+对每个 `step9_{CODE}_result.html_fragment`，确认包含：
+- [ ] 原始分析总览
+- [ ] 驱动与关注点
+- [ ] 预测市场补充（总结版，不是明细堆砌）
+- [ ] 威科夫结论摘要
+- [ ] 【观察】
+- [ ] 【解读】
+- [ ] 【预期】
+- [ ] 执行建议
+
+#### 9e-5. 内容质量检查
+- [ ] 重点品种来自动态识别，而非硬编码
+- [ ] 关注品种区域中**没有** `新闻摘要` 小节
+- [ ] 预测市场补充是总结性结论，而不是 Yes/No 明细列表
+- [ ] 驱动与关注点 / 预测市场补充 / 执行建议 都是标准 HTML，而不是 Markdown 痕迹
+- [ ] 最终报告中**没有** `Prompt Available` / `Report Pending` / `_请根据数据填写_` 等占位语
+- [ ] 最终报告中**没有** `Step 5 最终分析报告尚未补写...` 之类原始占位句
+
+#### 9e-6. Assemble 后检查
+- [ ] 已运行 `python scripts/step9_overview.py --dir output/... --mode assemble`
+- [ ] 已生成 `{date}_overview.html`
+- [ ] 总览报告包含 Step 1 / Step 6 / Step 7
+- [ ] 威科夫图已压缩嵌入，HTML 体积未明显失控
+- [ ] 最终 HTML 更像“报告”，而不是“数据拼贴”
+
 
 ---
 ---
