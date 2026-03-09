@@ -59,6 +59,9 @@ cargo build --release
 Binaries will be at:
 - `target/release/spread-scanner` (vertical spreads)
 - `target/release/iron_condor_scanner` (iron condors)
+- `target/release/combined-scanner` (unified AAA scanner)
+- `target/release/calendar-scanner` (calendar spreads)
+- `target/release/manual-spread` (manual combo analyzer)
 
 ## Quick Start
 
@@ -113,7 +116,46 @@ Binaries will be at:
 ./target/release/iron_condor_scanner --super-only
 ```
 
-### Combined Scanner (NEW) - One Report for Both Strategies
+### Manual Spread Analyzer (NEW) - Interactive Combo Analysis
+
+Analyze any two option contracts manually with automatic formula evaluation and LLM recommendations.
+
+```bash
+# Build
+cargo build --release
+
+# Analyze a custom spread combo
+./target/release/manual-spread \
+  --buy fu2509C3000 \
+  --sell fu2509C3100
+
+# With specific scene
+./target/release/manual-spread \
+  --buy cu2509P70000 \
+  --sell cu2509P68000 \
+  --scene crash_bottom
+
+# Disable LLM analysis
+./target/release/manual-spread \
+  --buy if2509C4800 \
+  --sell if2509C4900 \
+  --llm false
+```
+
+**Features:**
+- 📡 **Auto-fetch** real-time option data from API
+- 📐 **Three formulas** applied automatically (Cost-Width, IV Skew, Delta)
+- 🏆 **Super Level 1** detection with scene adaptation
+- 🤖 **LLM analysis** with professional insights and trading advice
+- 📊 **Beautiful HTML report** with all metrics and recommendations
+
+**Output:** `result/manual_spread_report.html`
+
+**See:** `MANUAL_SPREAD_USAGE.md` for complete documentation
+
+---
+
+### Combined Scanner - One Report for Both Strategies
 
 The combined scanner runs both vertical spread and iron condor scanners, outputting only **Super Level 1 (AAA级)** combos in a single unified HTML report.
 

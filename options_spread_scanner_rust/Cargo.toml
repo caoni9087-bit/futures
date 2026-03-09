@@ -27,3 +27,7 @@ path = "src/bin/combined_scanner.rs"
 [[bin]]
 name = "calendar-scanner"
 path = "src/bin/calendar_scanner.rs"
+
+[[bin]]
+name = "manual-spread"
+path = "src/bin/manual_spread.rs"
