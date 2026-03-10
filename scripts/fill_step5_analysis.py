@@ -1,5 +1,6 @@
 import os
 import glob
+from datetime import datetime
 
 def generate_report(code, prompt_text):
     # Very simple deterministic reasoning based on prompt text
@@ -49,7 +50,8 @@ def generate_poly_analysis(code, poly_content):
     return analysis
 
 def main():
-    base_dir = "output/20260306_review"
+    today_str = datetime.now().strftime("%Y%m%d")
+    base_dir = f"output/{today_str}_review"
     step5_dir = os.path.join(base_dir, "step5")
     result_dir = os.path.join(base_dir, "step_result")
     

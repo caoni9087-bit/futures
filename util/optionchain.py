@@ -91,7 +91,7 @@ def fetch_and_save_options(symbol: str, target_contract: str = None):
 
     # 提取标的 (如从 ni2602C100000 提取 ni2602, 从 SA604C1000 提取 SA604)
     # CZCE uses 3-digit format, others use 4-digit
-    df['标的'] = df['dm'].str.extract(r'([a-zA-Z]+\d{3,4})(?=[CP])')
+    df['标的'] = df['dm'].str.extract(r'([a-zA-Z]+\d{3,4})(?=[CcPp])')
 
     # CFFEX 特殊处理: IF->IO, IH->HO, IM->MO
     cffex_map = {'if': 'io', 'ih': 'ho', 'im': 'mo'}
