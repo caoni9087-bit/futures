@@ -105,6 +105,14 @@ def fetch_news_from_api() -> list:
         
         news_items = []
         for item in data:
+            if isinstance(item, str):
+                news_items.append({
+                    "title": item[:100],
+                    "source": "Local API",
+                    "summary": item,
+                    "link": ""
+                })
+                continue
             news_items.append({
                 "title": item.get("summary", item.get("title", ""))[:100],
                 "source": "Local API",

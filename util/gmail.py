@@ -26,6 +26,10 @@ from google.auth.transport.requests import Request as GoogleRequest
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 
+# --- PROXY (Fixes Google OAuth access from China) ---
+os.environ['http_proxy'] = 'http://127.0.0.1:1087'
+os.environ['https_proxy'] = 'http://127.0.0.1:1087'
+
 # --- CONFIG ---
 SCOPES = ['https://www.googleapis.com/auth/gmail.readonly']
 SKILL_DIR = Path('/Users/daniel/.claude/skills/gmail-reader') # Adjust if needed
