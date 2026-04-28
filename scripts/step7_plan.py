@@ -33,7 +33,7 @@ def load_json(path):
 
 def main():
     parser = argparse.ArgumentParser(description="Step 7: Trading Plan")
-    parser.add_argument("--dir", help="Review output directory", default="output/20260212_review")
+    parser.add_argument("--dir", required=True, help="Review output directory (e.g. output/2026MMDD_review)")
     args = parser.parse_args()
     
     output_dir = PROJECT_ROOT / args.dir

@@ -28,6 +28,25 @@ Step 6: 持仓复盘
 Step 7: 交易计划 (含操作条件与排除条件)
 ```
 
+### 步骤依赖关系
+
+| 步骤 | 依赖 | 说明 |
+|------|------|------|
+| Step 0 | 无 | 独立运行 |
+| Step 1 | 无 | 独立运行 |
+| Step 2 | 本地 API | 需要 `127.0.0.1:8000` 运行 |
+| Step 3 | Step 2 | 复用 Step 2 的板块数据 |
+| Step 4a-4e | 无 | 可并行运行 |
+| Step 4 Merge | Step 4a-4e | 需要所有子步骤完成 |
+| Step 5a-5f | Step 4 | 需要 `step4_merge_data.json` 或手动指定 `--codes` |
+| Step 5d | Step 5a | 需要 `step5/{CODE}/news.json` |
+| Step 5e | Step 5a-5d | 需要所有子步骤数据 |
+| Step 5f | Step 5a-5e | 需要 `prompt.md` 汇总 |
+| Step 6 | 无 | 独立运行，读取 `holds.json` |
+| Step 7 | Step 5, Step 6 | 综合分析结果和持仓 |
+| Step 8 | Step 5 | 读取 `step5/` 数据 |
+| Step 9 | Step 0-7 | 汇总所有步骤 |
+
 ---
 
 ## 启动复盘
@@ -352,7 +371,7 @@ Agent 分析需回答 (Language: Chinese):
 1. **获取数据**:
 
    ```bash
-   python scripts/step4d_social.py --since today
+   python scripts/step4d_social.py -o output/$(date +%Y%m%d)_review --since today
    ```
 
    *输出*: `output/.../step4d_data.json` (含推文/微博内容)
@@ -422,12 +441,20 @@ Agent 分析需回答 (Language: Chinese):
 
 **工作流**: 为每个目标品种执行以下子步骤:
 
+> [!CAUTION]
+> **参数格式**: `--codes` 和 `--steps` 均使用 `nargs="+"`，**必须用空格分隔**，不能用逗号。
+> - ✅ 正确: `--codes SC PS PG --steps 5a 5b 5c`
+> - ❌ 错误: `--codes SC,PS,PG --steps 5a,5b,5c` (会被当作单个字符串，静默跳过所有子步骤)
+>
+> **批量运行多个品种时**，建议逐个运行以确保每个品种的浏览器爬虫独立执行：
+> - ✅ 推荐: `for code in SC PS PG; do python scripts/step5_main.py --dir ... --codes $code --steps 5a 5b 5c; done`
+
 ### Step 5a: 专项新闻分析 (EastMoney)
 
 1. **获取数据**:
 
    ```bash
-   python scripts/step5_main.py --code {CODE} --step 5a
+   python scripts/step5_main.py --dir output/$(date +%Y%m%d)_review --codes {CODE} --steps 5a
    ```
 
    *说明*: 调用外部脚本 `/Users/daniel/Desktop/gy/website-scraper/other-task/eastmoney-task/scrape-eastmoney-futures.js` 抓取新闻/库存/股吧数据。`step5a_news.py` 会自动过滤掉所有东方财富的广告、免责声明等无用文本，提炼出单句核心摘要并写入 `news.json`。
@@ -447,7 +474,7 @@ Agent 分析需回答 (Language: Chinese):
 1. **获取数据**:
 
    ```bash
-   python scripts/step5_main.py --code {CODE} --step 5b
+   python scripts/step5_main.py --dir output/$(date +%Y%m%d)_review --codes {CODE} --steps 5b
    ```
 
    *说明*: `scripts/step5b_tech.py` 生成详细技术指标 (MA, MACD, RSI, ATR, Bollinger)。
@@ -469,7 +496,7 @@ Agent 分析需回答 (Language: Chinese):
 1. **获取数据**:
 
    ```bash
-   python scripts/step5_main.py --code {CODE} --step 5c
+   python scripts/step5_main.py --dir output/$(date +%Y%m%d)_review --codes {CODE} --steps 5c
    ```
 
    *说明*: 分析波动率微笑、最大痛点、Greeks。
@@ -486,7 +513,7 @@ Agent 分析需回答 (Language: Chinese):
 1. **获取数据**:
 
    ```bash
-   python scripts/step5_main.py --code {CODE} --step 5d
+   python scripts/step5_main.py --dir output/$(date +%Y%m%d)_review --codes {CODE} --steps 5d
    ```
 
    *输出*: `output/.../step5/{CODE}/poly.json`, `output/.../step5/{CODE}/poly_prompt.md`
@@ -554,8 +581,11 @@ Agent 分析需回答 (Language: Chinese):
    - 运行自动化脚本批量读取所有品种的 `prompt.md` 并生成结构化的初步分析报告，同时填充 Polymarket 分析占位符，以大幅节省 Agent 的手动编写时间:
 
    ```bash
-   python scripts/fill_step5_analysis.py
+   python scripts/fill_step5_analysis.py --dir output/$(date +%Y%m%d)_review
    ```
+
+   > [!NOTE]
+   > 默认跳过已有报告。若重新运行 Step 5 后需覆盖旧报告，使用 `--force` 参数。
 
 ---
 
@@ -584,8 +614,11 @@ python scripts/step5_summary.py --dir output/...
    - **运行**:
 
      ```bash
-     python scripts/step6_position.py
+     python scripts/step6_position.py -o output/$(date +%Y%m%d)_review
      ```
+
+   > [!CAUTION]
+   > `step6_position.py` 使用 `-o` 或 `--output` 参数指定输出目录，**不是** `--dir`。不带参数会报错。
 
    - **输出**: `output/.../step6_positions.json` (包含原始字段 + current_price, current_profit)。
 
@@ -612,6 +645,12 @@ python scripts/step5_summary.py --dir output/...
 
 3. **写入结果**:
    - 生成 `output/.../step_result/step7_result.md`。
+
+   > [!CAUTION]
+   > `step7_plan.py` 使用 `--dir` 参数（**不是** `-o`）。
+   > ```bash
+   > python scripts/step7_plan.py --dir output/$(date +%Y%m%d)_review
+   > ```
 
 ### 计划模板
 

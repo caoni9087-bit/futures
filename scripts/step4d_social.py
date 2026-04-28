@@ -96,8 +96,9 @@ def generate_report(twitter_data, weibo_data, output_file):
         f.write("\n".join(content))
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("-o", "--output", required=True)
+    parser = argparse.ArgumentParser(description="Step 4d: 社交媒体筛选 (Twitter/Weibo)")
+    parser.add_argument("-o", "--output", required=True, help="输出目录 (e.g. output/2026MMDD_review)")
+    parser.add_argument("--since", default="today", help="抓取起始时间 (默认: today)")
     args = parser.parse_args()
     
     output_dir = Path(args.output)
@@ -113,14 +114,14 @@ def main():
     # 1. Run Twitter Scraper
     print("🚀 启动Twitter抓取脚本...", file=sys.stderr)
     try:
-        run_node_script(twitter_script, "today")
+        run_node_script(twitter_script, args.since)
     except Exception as e:
         print(f"❌ Twitter抓取失败: {e}", file=sys.stderr)
 
     # 2. Run Weibo Scraper
     print("🚀 启动Weibo抓取脚本...", file=sys.stderr)
     try:
-        run_node_script(weibo_script, "today")
+        run_node_script(weibo_script, args.since)
     except Exception as e:
         print(f"❌ Weibo抓取失败: {e}", file=sys.stderr)
 

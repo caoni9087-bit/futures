@@ -36,8 +36,8 @@ def run_sub_step(script_name, args):
 def main():
     parser = argparse.ArgumentParser(description="Step 5 Main: Specific Contract Analysis")
     parser.add_argument("--dir", required=True, help="Review output directory (e.g. output/2026MMDD_review)")
-    parser.add_argument("--codes", nargs="+", help="Specific contract codes to analyze (e.g. AU AG)")
-    parser.add_argument("--steps", nargs="+", default=["5a", "5b", "5c", "5d", "5f", "5e"], help="Sub-steps to run (default: all)")
+    parser.add_argument("--codes", "--code", nargs="+", dest="codes", help="Specific contract codes to analyze (e.g. AU AG)")
+    parser.add_argument("--steps", "--step", nargs="+", dest="steps", default=["5a", "5b", "5c", "5d", "5f", "5e"], help="Sub-steps to run (default: all)")
     args = parser.parse_args()
     
     output_dir = Path(args.dir)

@@ -11,6 +11,8 @@ import json
 import sqlite3
 import pandas as pd
 import sys
+import os
+import requests
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -19,6 +21,18 @@ file_path = Path(__file__).resolve()
 project_root = file_path.parent.parent
 sys.path.append(str(project_root))
 
+# ============================================================
+# 代理配置
+# ============================================================
+PROXY = os.environ.get("HTTP_PROXY", "http://127.0.0.1:1087")
+os.environ.setdefault("HTTP_PROXY", PROXY)
+os.environ.setdefault("HTTPS_PROXY", PROXY)
+
+# ============================================================
+# FRED API 配置
+# ============================================================
+FRED_API_KEY = "f07c46e5f2c054d073ff384701552fa7"
+FRED_BASE_URL = "https://api.stlouisfed.org/fred/series/observations"
 
 # yfinance 数据源
 try:
@@ -222,6 +236,88 @@ def fetch_yfinance_data(conn, target_date):
             results[key] = {"name": config["name"], "error": str(e)}
     
     return results
+
+def fetch_fred_data(conn, target_date):
+    """从FRED获取国债收益率数据"""
+    results = {}
+
+    # FRED 系列配置
+    fred_series = {
+        "US10Y_FRED": {"series_id": "DGS10", "name": "美国10年期国债收益率", "impact": "资金成本"},
+        "US2Y_FRED": {"series_id": "DGS2", "name": "美国2年期国债收益率", "impact": "短端利率"},
+        "US30Y_FRED": {"series_id": "DGS30", "name": "美国30年期国债收益率", "impact": "长端利率"},
+    }
+
+    for key, config in fred_series.items():
+        try:
+            # 检查缓存
+            latest = get_latest_date(conn, key)
+            need_fetch = True
+
+            if latest:
+                latest_dt = datetime.strptime(latest, "%Y-%m-%d").date()
+                if latest_dt >= target_date - timedelta(days=1):
+                    need_fetch = False
+
+            if need_fetch:
+                params = {
+                    "series_id": config["series_id"],
+                    "api_key": FRED_API_KEY,
+                    "file_type": "json",
+                    "sort_order": "desc",
+                    "limit": 30
+                }
+                resp = requests.get(FRED_BASE_URL, params=params, timeout=15)
+                data = resp.json()
+
+                if "observations" in data:
+                    records = []
+                    for obs in data["observations"]:
+                        if obs["value"] != ".":
+                            records.append({
+                                "date": obs["date"],
+                                "open": float(obs["value"]),
+                                "high": float(obs["value"]),
+                                "low": float(obs["value"]),
+                                "close": float(obs["value"]),
+                                "volume": None
+                            })
+                    save_data(conn, key, records, "fred")
+
+            # 从数据库获取历史数据
+            history = get_history(conn, key, LOOKBACK_DAYS)
+
+            if history:
+                latest_data = history[-1]
+                prev_data = history[-2] if len(history) >= 2 else None
+
+                change_pct = 0
+                if prev_data and prev_data["close"]:
+                    change_pct = ((latest_data["close"] - prev_data["close"]) / prev_data["close"]) * 100
+
+                first_data = history[0] if history else None
+                change_20d = 0
+                if first_data and first_data["close"]:
+                    change_20d = ((latest_data["close"] - first_data["close"]) / first_data["close"]) * 100
+
+                results[key] = {
+                    "name": config["name"],
+                    "symbol": config["series_id"],
+                    "source": "fred",
+                    "latest": latest_data,
+                    "change_pct": round(change_pct, 2),
+                    "change_20d_pct": round(change_20d, 2),
+                    "history": history,
+                    "impact": config["impact"]
+                }
+            else:
+                results[key] = {"name": config["name"], "error": "无数据"}
+
+        except Exception as e:
+            results[key] = {"name": config["name"], "error": str(e)}
+
+    return results
+
 
 def fetch_akshare_data(conn, target_date):
     """从AkShare获取LME金属和A50数据"""
@@ -494,8 +590,8 @@ def save_agent_prompt(data, output_dir):
     
     # 1. 准备数据
     macro_data_lines = []
-    # 优先排序: 宏观 -> 贵金属 -> 能源 -> 有色
-    sort_order = ["DXY", "US10Y", "VIX", "GOLD", "SILVER", "WTI", "COPPER", "A50_ETF"]
+    # 优先排序: 宏观 -> 国债 -> 贵金属 -> 能源 -> 有色
+    sort_order = ["DXY", "US10Y", "US10Y_FRED", "US2Y_FRED", "US30Y_FRED", "VIX", "GOLD", "SILVER", "WTI", "COPPER", "A50_ETF"]
     
     for key in sort_order:
         item = data.get("data", {}).get(key)
@@ -547,6 +643,7 @@ def generate_final_markdown(data, output_dir):
     # 按类别分组
     categories = {
         "宏观": ["DXY", "VIX", "US10Y", "SPX", "USDCNY"],
+        "国债收益率": ["US10Y_FRED", "US2Y_FRED", "US30Y_FRED"],
         "贵金属": ["GOLD", "SILVER"],
         "能源": ["WTI", "BRENT", "NG"],
         "有色金属": ["COPPER", "COPX"],
@@ -701,7 +798,12 @@ def fetch_global_data(target_date=None, output_dir=None):
             result["data"].update(yf_data)
         else:
             result["yfinance_error"] = yf_data.get("error", "未知错误")
-        
+
+        # 获取 FRED 国债数据
+        fred_data = fetch_fred_data(conn, target_date)
+        if isinstance(fred_data, dict):
+            result["data"].update(fred_data)
+
         # 获取 AkShare 数据
         ak_data = fetch_akshare_data(conn, target_date)
         if isinstance(ak_data, dict) and "error" not in ak_data:

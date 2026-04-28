@@ -1,4 +1,5 @@
 import os
+import sys
 import glob
 from datetime import datetime
 
@@ -49,44 +50,84 @@ def generate_poly_analysis(code, poly_content):
 <!-- AGENT_ANALYSIS_END -->"""
     return analysis
 
+def has_detailed_analysis(filepath):
+    """检查文件是否包含详细分析（而非占位符模板）"""
+    if not os.path.exists(filepath):
+        return False
+    try:
+        with open(filepath, "r", encoding="utf-8") as f:
+            content = f.read()
+        # 如果文件包含 Agent 深度分析标记或详细内容，则认为已有分析
+        if "AGENT_ANALYSIS_START" in content:
+            return True
+        # 如果文件只有模板内容（短于500字），则认为没有详细分析
+        if len(content) < 500:
+            return False
+        # 检查是否包含具体数据（价格、指标等）
+        if any(keyword in content for keyword in ["入场", "止损", "止盈", "价格", "支撑", "阻力"]):
+            return True
+        return False
+    except:
+        return False
+
+
 def main():
-    today_str = datetime.now().strftime("%Y%m%d")
-    base_dir = f"output/{today_str}_review"
+    import argparse
+    parser = argparse.ArgumentParser(description="自动填充 Step 5 分析报告")
+    parser.add_argument("--dir", default=None, help="Review output directory (默认使用今天日期)")
+    parser.add_argument("--force", action="store_true", help="强制覆盖已有分析")
+    args = parser.parse_args()
+
+    if args.dir:
+        base_dir = args.dir
+    else:
+        today_str = datetime.now().strftime("%Y%m%d")
+        base_dir = f"output/{today_str}_review"
+
     step5_dir = os.path.join(base_dir, "step5")
     result_dir = os.path.join(base_dir, "step_result")
-    
+
+    if not os.path.exists(step5_dir):
+        print(f"❌ 目录不存在: {step5_dir}", file=sys.stderr)
+        return
+
     codes = [d for d in os.listdir(step5_dir) if os.path.isdir(os.path.join(step5_dir, d))]
-    
+
     for code in codes:
-        # 1. Generate step5_{CODE}_result.md
+        # 1. Generate step5_{CODE}_result.md (仅当文件不存在或无详细分析时)
         prompt_path = os.path.join(step5_dir, code, "prompt.md")
+        report_path = os.path.join(result_dir, f"step5_{code}_result.md")
+
         if os.path.exists(prompt_path):
-            with open(prompt_path, "r", encoding="utf-8") as f:
-                prompt_text = f.read()
-            
-            report = generate_report(code, prompt_text)
-            report_path = os.path.join(result_dir, f"step5_{code}_result.md")
-            
-            with open(report_path, "w", encoding="utf-8") as f:
-                f.write(report)
-            print(f"✅ Generated {report_path}")
-            
-            # Save a copy as step5/CODE/report.md for step5_summary.py
-            report_md_path = os.path.join(step5_dir, code, "report.md")
-            with open(report_md_path, "w", encoding="utf-8") as f:
-                f.write(report)
-                
+            # 检查是否已有详细分析
+            if not args.force and has_detailed_analysis(report_path):
+                print(f"⏭️ 跳过 {code}: 已有详细分析 (使用 --force 强制覆盖)", file=sys.stderr)
+            else:
+                with open(prompt_path, "r", encoding="utf-8") as f:
+                    prompt_text = f.read()
+
+                report = generate_report(code, prompt_text)
+
+                with open(report_path, "w", encoding="utf-8") as f:
+                    f.write(report)
+                print(f"✅ Generated {report_path}")
+
+                # Save a copy as step5/CODE/report.md for step5_summary.py
+                report_md_path = os.path.join(step5_dir, code, "report.md")
+                with open(report_md_path, "w", encoding="utf-8") as f:
+                    f.write(report)
+
         # 2. Fill step5d_{CODE}_poly_result.md
         poly_file = os.path.join(result_dir, f"step5d_{code}_poly_result.md")
         if os.path.exists(poly_file):
             with open(poly_file, "r", encoding="utf-8") as f:
                 poly_text = f.read()
-                
+
             if "<!-- AGENT_ANALYSIS_START -->" in poly_text:
                 import re
                 poly_analysis = generate_poly_analysis(code, poly_text)
                 poly_text = re.sub(r'<!-- AGENT_ANALYSIS_START -->.*?<!-- AGENT_ANALYSIS_END -->', poly_analysis, poly_text, flags=re.DOTALL)
-                
+
                 with open(poly_file, "w", encoding="utf-8") as f:
                     f.write(poly_text)
                 print(f"✅ Updated {poly_file}")
